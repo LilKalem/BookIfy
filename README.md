@@ -59,3 +59,78 @@ adb install -r -t app\build\outputs\apk\debug\app-debug.apk
 ## Lisensi
 
 Lihat berkas [LICENSE](LICENSE) untuk detail lisensi proyek ini.
+# BookIfy
+
+Aplikasi pembaca PDF Android yang berjalan 100% offline dengan nuansa membaca buku fisik. Halaman bisa dibalik dengan animasi lengkungan kertas, diperbesar hingga 4x tanpa patah-patah, dan dicoret atau ditempeli pembatas catatan langsung di tepi halaman.
+
+## Download APK
+
+- **[Download BookIfy v1.0 (APK - 22 MB)](https://github.com/LilKalem/BookIfy/raw/main/apk/BookIfy-v1.0.apk)**
+
+Untuk Android 7.0 (API 24) ke atas. Jika muncul peringatan pemasangan dari sumber luar, izinkan instalasi dari browser/file manager yang kamu pakai.
+
+## Fitur Utama
+
+- **Tampilan Buku Fisik & Page Curl**  
+  Menggunakan kanvas kustom dengan animasi balik halaman (*page curl*), bayangan lipatan tengah buku (*spine*), serta tumpukan tepi kertas yang menyesuaikan jumlah halaman.
+- **Mode 1 & 2 Halaman Adaptif**  
+  Otomatis menampilkan 1 halaman di layar portrait dan 2 halaman berdampingan di layar lebar/landscape, lengkap dengan tombol ganti mode manual di reader.
+- **Zoom & Pan Halus (`1x–4x`)**  
+  Pinch-to-zoom dan double-tap zoom berjalan di layer GPU, lalu merender ulang halaman PDF dengan resolusi lebih tajam setelah gestur berhenti.
+- **Filter Kertas & Suara Balik Kertas**  
+  Tersedia tiga filter kertas (*Perkamen Hangat*, *Malam*, dan *Asli*) serta suara gesekan kertas offline yang bisa dinyalakan atau dimatikan dari reader maupun pengaturan.
+- **Stabilo Teks & Coret Manual**  
+  Mendukung seleksi teks otomatis (lewat PDFBox) maupun coretan bebas untuk PDF hasil scan. Tersedia 4 warna stabilo, opsi ganti warna, dan hapus dengan *Undo*.
+- **Arrow Sticky Flags**  
+  Pembatas catatan berbentuk panah dalam 5 warna yang menempel di sisi kiri atau kanan halaman. Tarik langsung dari tray warna ke tepi buku untuk menambahkan, ketuk untuk membaca atau mengedit detailnya, dan geser posisinya kapan saja.
+- **Rak Buku Lokal (SAF)**  
+  File PDF diakses langsung menggunakan *Storage Access Framework* (*persistent URI*) tanpa menyalin ulang seluruh file besar ke memori aplikasi. Jika file dipindahkan, kamu bisa menautkannya ulang tanpa kehilangan stabilo atau catatan.
+
+## Tech Stack
+
+- **Bahasa & UI**: Kotlin `2.3.20`, Jetpack Compose (BOM `2026.03.01`), Material 3, Navigation 3
+- **Arsitektur**: MVVM per fitur (`ViewModel` + `StateFlow` + `collectAsStateWithLifecycle`)
+- **PDF Engine**: Hybrid `android.graphics.pdf.PdfRenderer` untuk render halaman dan `com.tom-roush:pdfbox-android:2.0.27.0` untuk ekstraksi koordinat teks
+- **Penyimpanan Lokal**: SQLite (`SQLiteOpenHelper`) untuk buku, stabilo, dan catatan tempel; `SharedPreferences` untuk preferensi tampilan
+- **Target SDK**: Android `minSdk 24` – `targetSdk 36`, JVM `17`
+
+## Struktur Proyek
+
+```text
+app/src/main/kotlin/com/bookify/app/
+├── data/
+│   ├── db/         # SQLite helper & repository buku/anotasi
+│   ├── pdf/        # Engine render PdfRenderer & ekstraksi teks PDFBox
+│   └── settings/   # SharedPreferences untuk tema, filter kertas, layout, dan suara
+├── domain/
+│   ├── annotation/ # Model highlight, sticky flag, dan resolver seleksi teks
+│   └── reader/     # Fisika page curl, kalkulasi stage buku, dan geometri sticky flag
+└── ui/
+    ├── bookshelf/  # Rak buku, pencarian, tambah PDF, dan lanjutkan membaca
+    ├── reader/     # FlipBookCanvas, HUD, kontrol zoom, thumbnail, & dialog catatan
+    ├── settings/   # Pengaturan tema, default reader, dan suara
+    └── theme/      # Palet Midnight Charcoal & Botanical Sage, tipografi, dan shapes
+```
+
+## Menjalankan Proyek
+
+Pastikan Android SDK dan JDK 17 sudah terpasang, lalu jalankan perintah berikut dari root proyek:
+
+```bash
+# Menjalankan unit test
+./gradlew testDebugUnitTest
+
+# Build APK debug
+./gradlew assembleDebug
+```
+
+Di Windows PowerShell, gunakan `.\gradlew.bat`:
+
+```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug
+```
+
+## Lisensi
+
+Proyek ini dirilis di bawah lisensi [MIT](LICENSE).
+
