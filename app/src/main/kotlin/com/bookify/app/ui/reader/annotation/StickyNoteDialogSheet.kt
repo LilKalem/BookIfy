@@ -1,34 +1,49 @@
 package com.bookify.app.ui.reader.annotation
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,9 +52,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.bookify.app.R
@@ -59,9 +77,102 @@ sealed interface StickyNoteEditorTarget {
   data class Edit(val note: StickyNoteAnnotation) : StickyNoteEditorTarget
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * In-window bottom sheet hosted directly inside the main Activity window (instead of Material3's
+ * separate Dialog-backed ModalBottomSheet). This avoids Dialog-window `ADJUST_RESIZE` snaps and
+ * AnchoredDraggable re-anchoring jitter so the sheet glides in 60/120Hz lockstep with Android's
+ * native IME animation.
+ */
 @Composable
 fun StickyNoteDialogSheet(
+  target: StickyNoteEditorTarget?,
+  onDismiss: () -> Unit,
+  onSaveNew: (pageIndex: Int, title: String, body: String, normX: Float, normY: Float, color: StickyNoteColor, size: StickyNoteSize) -> Unit,
+  onSaveEdit: (note: StickyNoteAnnotation, title: String, body: String, color: StickyNoteColor, size: StickyNoteSize) -> Unit,
+  onDelete: (Long) -> Unit,
+) {
+  var retainedTarget by remember { mutableStateOf<StickyNoteEditorTarget?>(null) }
+  if (target != null) {
+    retainedTarget = target
+  }
+  val activeTarget = target ?: retainedTarget
+  val isVisible = target != null
+
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+
+  fun dismissCleanly() {
+    focusManager.clearFocus(force = true)
+    keyboardController?.hide()
+    onDismiss()
+  }
+
+  BackHandler(enabled = isVisible) {
+    dismissCleanly()
+  }
+
+  Box(modifier = Modifier.fillMaxSize()) {
+    AnimatedVisibility(
+      visible = isVisible,
+      enter = fadeIn(animationSpec = tween(durationMillis = 180)),
+      exit = fadeOut(animationSpec = tween(durationMillis = 150)),
+    ) {
+      Box(
+        modifier =
+          Modifier.fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.48f))
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = ::dismissCleanly,
+            ),
+      )
+    }
+
+    AnimatedVisibility(
+      visible = isVisible,
+      enter =
+        slideInVertically(
+          animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+          initialOffsetY = { it },
+        ),
+      exit =
+        slideOutVertically(
+          animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+          targetOffsetY = { it },
+        ),
+      modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+      if (activeTarget != null) {
+        StickyNoteEditorCard(
+          target = activeTarget,
+          onDismiss = ::dismissCleanly,
+          onSaveNew = { pageIndex, title, body, normX, normY, color, size ->
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            onSaveNew(pageIndex, title, body, normX, normY, color, size)
+            onDismiss()
+          },
+          onSaveEdit = { note, title, body, color, size ->
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            onSaveEdit(note, title, body, color, size)
+            onDismiss()
+          },
+          onDelete = { noteId ->
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            onDelete(noteId)
+            onDismiss()
+          },
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun StickyNoteEditorCard(
   target: StickyNoteEditorTarget,
   onDismiss: () -> Unit,
   onSaveNew: (pageIndex: Int, title: String, body: String, normX: Float, normY: Float, color: StickyNoteColor, size: StickyNoteSize) -> Unit,
@@ -87,21 +198,41 @@ fun StickyNoteDialogSheet(
   var selectedSize by remember(target) { mutableStateOf(initialSize) }
   var showTitleError by remember(target) { mutableStateOf(false) }
 
-  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-  ModalBottomSheet(
-    onDismissRequest = onDismiss,
-    sheetState = sheetState,
-    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+  Surface(
+    modifier =
+      Modifier.fillMaxWidth()
+        .statusBarsPadding()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = {},
+        ),
+    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    tonalElevation = 3.dp,
+    shadowElevation = 12.dp,
   ) {
     Column(
       modifier =
         Modifier.fillMaxWidth()
-          .navigationBarsPadding()
-          .imePadding()
-          .padding(horizontal = 18.dp, vertical = 6.dp),
+          .verticalScroll(rememberScrollState())
+          .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+          .padding(horizontal = 18.dp, vertical = 10.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+      Box(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Box(
+          modifier =
+            Modifier.width(36.dp)
+              .height(4.dp)
+              .clip(RoundedCornerShape(2.dp))
+              .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+        )
+      }
+
       Text(
         text =
           if (target is StickyNoteEditorTarget.Create) {
@@ -173,23 +304,31 @@ fun StickyNoteDialogSheet(
                   .clickable { selectedColor = colorOption }
                   .padding(3.dp),
             ) {
-              Canvas(modifier = Modifier.fillMaxSize()) {
-                val tipW = size.height * 0.45f
-                val path = Path().apply {
-                  moveTo(0f, 0f)
-                  lineTo(size.width - tipW, 0f)
-                  lineTo(size.width, size.height * 0.5f)
-                  lineTo(size.width - tipW, size.height)
-                  lineTo(0f, size.height)
-                  close()
-                }
-                drawPath(path = path, color = Color(colorOption.surfaceArgb))
-                drawPath(
-                  path = path,
-                  color = if (isSelected) activeRingColor else Color(colorOption.headerArgb),
-                  style = Stroke(width = if (isSelected) 2.5.dp.toPx() else 1.dp.toPx()),
-                )
-              }
+              Box(
+                modifier =
+                  Modifier.fillMaxSize().drawWithCache {
+                    val tipW = size.height * 0.45f
+                    val path = Path().apply {
+                      moveTo(0f, 0f)
+                      lineTo(size.width - tipW, 0f)
+                      lineTo(size.width, size.height * 0.5f)
+                      lineTo(size.width - tipW, size.height)
+                      lineTo(0f, size.height)
+                      close()
+                    }
+                    val fillColor = Color(colorOption.surfaceArgb)
+                    val strokeColor = if (isSelected) activeRingColor else Color(colorOption.headerArgb)
+                    val strokeWidth = if (isSelected) 2.5.dp.toPx() else 1.dp.toPx()
+                    onDrawBehind {
+                      drawPath(path = path, color = fillColor)
+                      drawPath(
+                        path = path,
+                        color = strokeColor,
+                        style = Stroke(width = strokeWidth),
+                      )
+                    }
+                  },
+              )
             }
           }
         }
@@ -226,17 +365,12 @@ fun StickyNoteDialogSheet(
       }
 
       Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (target is StickyNoteEditorTarget.Edit) {
-          TextButton(
-            onClick = {
-              onDelete(target.note.id)
-              onDismiss()
-            },
-          ) {
+          TextButton(onClick = { onDelete(target.note.id) }) {
             Text(
               text = stringResource(R.string.action_delete),
               color = MaterialTheme.colorScheme.error,
@@ -276,7 +410,6 @@ fun StickyNoteDialogSheet(
                 is StickyNoteEditorTarget.Edit ->
                   onSaveEdit(target.note, title, body, selectedColor, selectedSize)
               }
-              onDismiss()
             },
             shape = MaterialTheme.shapes.medium,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -290,7 +423,6 @@ fun StickyNoteDialogSheet(
           }
         }
       }
-      Spacer(modifier = Modifier.height(4.dp))
     }
   }
 }

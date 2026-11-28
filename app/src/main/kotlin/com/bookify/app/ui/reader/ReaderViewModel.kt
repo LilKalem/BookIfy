@@ -56,6 +56,7 @@ class ReaderViewModel(
   private val renderJobs = mutableMapOf<Int, Job>()
   private val thumbnailJobs = mutableMapOf<Int, Job>()
   private val textJobs = mutableMapOf<Int, Job>()
+  private var persistLastPageJob: Job? = null
   private var lastDeletedHighlight: HighlightAnnotation? = null
 
   init {
@@ -171,15 +172,17 @@ class ReaderViewModel(
     }
 
     val currentBookId = _uiState.value.book?.id ?: return
-    viewModelScope.launch {
-      try {
-        bookRepository.updateLastPage(currentBookId, clamped, clock())
-      } catch (e: CancellationException) {
-        throw e
-      } catch (_: Exception) {
-        // Non-fatal persistence miss should not interrupt active reading
+    persistLastPageJob?.cancel()
+    persistLastPageJob =
+      viewModelScope.launch {
+        try {
+          bookRepository.updateLastPage(currentBookId, clamped, clock())
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          // Non-fatal persistence miss should not interrupt active reading
+        }
       }
-    }
   }
 
   fun goToSpread(spreads: List<BookSpread>, spreadIndex: Int) {
@@ -237,7 +240,7 @@ class ReaderViewModel(
         selectedHighlight = null,
       )
     }
-    if (tool == ReaderTool.HIGHLIGHT) {
+    if (_uiState.value.activeTool == ReaderTool.HIGHLIGHT) {
       requestPageText(_uiState.value.currentPageIndex)
     }
   }
@@ -347,7 +350,16 @@ class ReaderViewModel(
       viewModelScope.launch {
         try {
           val thumb: Bitmap = activeSession.renderThumbnail(pageIndex)
-          _uiState.update { it.copy(thumbnailBitmaps = it.thumbnailBitmaps + (pageIndex to thumb)) }
+          _uiState.update { state ->
+            val updated = LinkedHashMap<Int, Bitmap>(state.thumbnailBitmaps)
+            updated.remove(pageIndex)
+            updated[pageIndex] = thumb
+            while (updated.size > MAX_UI_THUMBNAILS) {
+              val oldestKey = updated.keys.firstOrNull() ?: break
+              updated.remove(oldestKey)
+            }
+            state.copy(thumbnailBitmaps = updated.toMap())
+          }
         } catch (e: CancellationException) {
           throw e
         } catch (_: Exception) {
@@ -646,5 +658,9 @@ class ReaderViewModel(
   override fun onCleared() {
     closeSession()
     super.onCleared()
+  }
+
+  private companion object {
+    const val MAX_UI_THUMBNAILS = 48
   }
 }

@@ -192,6 +192,43 @@ class ReaderViewModelTest {
     assertFalse(settingsRepo.settings.value.flipSoundEnabled)
   }
 
+  @Test
+  fun newReaderSession_usesLatestSettingsDefaultsWithoutOverwritingOnSessionToggle() = runTest {
+    val bookRepo = FakeReaderBookRepo(BookRecord(1L, "Book", "content://ok", 10, 0, ReadingStatus.TO_READ, null, 100L, 1L, 1L))
+    val settingsRepo = FakeReaderSettingsRepo()
+    settingsRepo.setDefaultPaperFilter(PaperFilterMode.NIGHT)
+    settingsRepo.setDefaultPageLayout(PageLayoutPreference.DOUBLE)
+    settingsRepo.setFlipSoundEnabled(false)
+
+    val vm = createViewModel(bookRepo = bookRepo, settingsRepo = settingsRepo)
+    assertEquals(PaperFilterMode.NIGHT, vm.uiState.value.paperFilter)
+    assertEquals(PageLayoutPreference.DOUBLE, vm.uiState.value.pageLayoutPreference)
+    assertFalse(vm.uiState.value.flipSoundEnabled)
+
+    // Quick toggles in reader top bar change the active session without overwriting Settings defaults
+    vm.cyclePaperFilter()
+    vm.togglePageLayout(viewportIsWide = false)
+    assertEquals(PaperFilterMode.ORIGINAL, vm.uiState.value.paperFilter)
+    assertEquals(PageLayoutPreference.SINGLE, vm.uiState.value.pageLayoutPreference)
+    assertEquals(PaperFilterMode.NIGHT, settingsRepo.settings.value.defaultPaperFilter)
+    assertEquals(PageLayoutPreference.DOUBLE, settingsRepo.settings.value.defaultPageLayout)
+  }
+
+  @Test
+  fun toggleHighlightOff_doesNotReTriggerTextExtraction() = runTest {
+    val bookRepo = FakeReaderBookRepo(BookRecord(1L, "Text", "content://text", 5, 0, ReadingStatus.TO_READ, null, 100L, 1L, 1L))
+    val extractor = FakeTextExtractor(PageTextResult.Failure("transient"))
+    val vm = createViewModel(bookRepo = bookRepo, textExtractor = extractor)
+
+    vm.selectTool(ReaderTool.HIGHLIGHT)
+    assertEquals(1, extractor.extractCalls)
+
+    // Toggling Highlight OFF returns to READ without re-invoking PDFBox text extraction
+    vm.selectTool(ReaderTool.HIGHLIGHT)
+    assertEquals(ReaderTool.READ, vm.uiState.value.activeTool)
+    assertEquals(1, extractor.extractCalls)
+  }
+
   private fun createViewModel(
     bookRepo: FakeReaderBookRepo,
     annotationRepo: FakeAnnotationRepo = FakeAnnotationRepo(),
@@ -215,11 +252,17 @@ private class FakeReaderSettingsRepo : SettingsRepository {
   private val state = MutableStateFlow(AppSettings())
   override val settings: StateFlow<AppSettings> = state.asStateFlow()
 
-  override fun setThemeMode(mode: AppThemeMode) {}
+  override fun setThemeMode(mode: AppThemeMode) {
+    state.update { it.copy(themeMode = mode) }
+  }
 
-  override fun setDefaultPaperFilter(filter: PaperFilterMode) {}
+  override fun setDefaultPaperFilter(filter: PaperFilterMode) {
+    state.update { it.copy(defaultPaperFilter = filter) }
+  }
 
-  override fun setDefaultPageLayout(layout: PageLayoutPreference) {}
+  override fun setDefaultPageLayout(layout: PageLayoutPreference) {
+    state.update { it.copy(defaultPageLayout = layout) }
+  }
 
   override fun setFlipSoundEnabled(enabled: Boolean) {
     state.update { it.copy(flipSoundEnabled = enabled) }
@@ -337,5 +380,11 @@ private class SuspendingFakePdfPageSession(override val pageCount: Int) : PdfPag
 private class FakeTextExtractor(
   private val result: PageTextResult,
 ) : PdfTextExtractor {
-  override suspend fun extractWords(uriString: String, pageIndex: Int): PageTextResult = result
+  var extractCalls: Int = 0
+    private set
+
+  override suspend fun extractWords(uriString: String, pageIndex: Int): PageTextResult {
+    extractCalls++
+    return result
+  }
 }

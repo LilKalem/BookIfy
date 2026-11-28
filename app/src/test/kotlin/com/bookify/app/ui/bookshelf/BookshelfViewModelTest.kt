@@ -153,6 +153,49 @@ class BookshelfViewModelTest {
     assertEquals(BookshelfMessage.DeleteSuccess, vm.pendingMessage.value)
     collector.cancel()
   }
+
+  @Test
+  fun pageTurnUpdate_doesNotReprobeFileAvailability() = runTest {
+    val repo = FakeBookRepository()
+    val bookId =
+      repo.insertBook(
+        BookRecord(0L, "Buku Satu", "content://1", 40, 0, ReadingStatus.READING, null, 10L, 1L, 1L),
+      )
+    val inspector = FakePdfInspector(accessibleUris = mutableSetOf("content://1"))
+    val vm = BookshelfViewModel(repo, inspector)
+    val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+
+    assertEquals(1, inspector.accessibilityCheckCount)
+
+    // Updating lastPageIndex/lastOpenedAtMs while reading must not trigger redundant disk probes
+    repo.updateLastPage(bookId, pageIndex = 12, openedAtMs = 999L)
+    assertEquals(1, inspector.accessibilityCheckCount)
+
+    // Explicit retry cleanly restarts availability check without duplicate collectors
+    vm.refreshAvailability()
+    assertEquals(2, inspector.accessibilityCheckCount)
+    collector.cancel()
+  }
+
+  @Test
+  fun relinkToDuplicateUri_surfacesFriendlyErrorWithoutUpdatingBook() = runTest {
+    val repo = FakeBookRepository()
+    val idA =
+      repo.insertBook(
+        BookRecord(0L, "Buku A", "content://missing", 40, 5, ReadingStatus.READING, null, 10L, 1L, 1L),
+      )
+    repo.insertBook(
+      BookRecord(0L, "Buku B", "content://existing", 60, 0, ReadingStatus.READING, null, 10L, 2L, 2L),
+    )
+    val vm = BookshelfViewModel(repo, FakePdfInspector(accessibleUris = mutableSetOf("content://existing")))
+    val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+
+    vm.onRelinkPdfSelected(idA, "content://existing")
+
+    assertEquals("content://missing", repo.getBookById(idA)?.uriString)
+    assertTrue(vm.pendingMessage.value is BookshelfMessage.GenericError)
+    collector.cancel()
+  }
 }
 
 private class FakeBookRepository : BookRepository {
@@ -210,8 +253,14 @@ private class FakePdfInspector(
   private val inspectResults: Map<String, PdfInspectResult> = emptyMap(),
   private val accessibleUris: MutableSet<String> = mutableSetOf(),
 ) : PdfDocumentInspector {
+  var accessibilityCheckCount: Int = 0
+    private set
+
   override suspend fun inspectAndCacheCover(uriString: String): PdfInspectResult =
     inspectResults[uriString] ?: PdfInspectResult.Failure(PdfOpenError.InvalidFormat)
 
-  override suspend fun isUriAccessible(uriString: String): Boolean = uriString in accessibleUris
+  override suspend fun isUriAccessible(uriString: String): Boolean {
+    accessibilityCheckCount++
+    return uriString in accessibleUris
+  }
 }

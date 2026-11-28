@@ -96,6 +96,8 @@
     <string name="reader_sticky_size_medium">Sedang</string>
     <string name="reader_sticky_tap_hint">Tarik flag warna ke tepi kiri/kanan buku</string>
     <string name="reader_zoom_reset">Reset Zoom</string>
+    <string name="reader_zoom_in">Perbesar halaman</string>
+    <string name="reader_zoom_out">Perkecil halaman</string>
     <string name="reader_prev_page">Halaman sebelumnya</string>
     <string name="reader_next_page">Halaman berikutnya</string>
     <string name="reader_sound_on">Matikan suara balik kertas</string>

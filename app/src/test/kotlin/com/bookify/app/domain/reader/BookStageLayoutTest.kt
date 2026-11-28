@@ -38,8 +38,8 @@ class BookStageLayoutTest {
 
       val safeW = viewW
       val safeH = viewH - safeTop - safeBottom
-      val minMarginX = safeW * 0.08f
-      val minMarginY = safeH * 0.08f
+      val minMarginX = safeW * 0.018f
+      val minMarginY = safeH * 0.055f
 
       assertTrue("$label left margin too small (${metrics.bookLeftPx})", metrics.bookLeftPx >= minMarginX)
       assertTrue(
@@ -51,6 +51,13 @@ class BookStageLayoutTest {
         "$label bottom margin too small",
         (viewH - safeBottom) - (metrics.bookTopPx + metrics.bookHeightPx) >= minMarginY,
       )
+
+      if (label == "Portrait A4 Single") {
+        assertTrue(
+          "$label width should occupy >= 90% of safe width (${metrics.bookWidthPx / safeW})",
+          metrics.bookWidthPx >= safeW * 0.90f,
+        )
+      }
 
       val actualAspect = metrics.pageWidthPx / metrics.pageHeightPx
       assertEquals("$label page aspect must be preserved", aspect, actualAspect, 0.01f)

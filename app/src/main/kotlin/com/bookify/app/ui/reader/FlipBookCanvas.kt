@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,6 +37,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,7 +110,7 @@ private class ActiveCurlSession {
   var isActive by mutableStateOf(false)
   var isDragging by mutableStateOf(false)
   var direction by mutableStateOf(TurnDirection.FORWARD)
-  var targetSpreadIndex by mutableStateOf(0)
+  var targetSpreadIndex by mutableIntStateOf(0)
   var origin by mutableStateOf(Vec2(0f, 0f))
   var targetTip by mutableStateOf(Vec2(0f, 0f))
   var currentTip by mutableStateOf(Vec2(0f, 0f))
@@ -196,7 +199,8 @@ fun FlipBookCanvas(
     remember(spreads) { spreads.any { it is BookSpread.Double } }
   val canvasBg = if (isDarkTheme) ReaderCanvasDark else ReaderCanvasLight
 
-  val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+  // Exclude IME insets so opening/closing the keyboard never resizes or re-renders the PDF stage
+  val safeInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
   val safeLeftPx = with(densityObj) { safeInsets.calculateLeftPadding(layoutDirection).toPx() }
   val safeRightPx = with(densityObj) { safeInsets.calculateRightPadding(layoutDirection).toPx() }
   val safeTopPx = with(densityObj) { safeInsets.calculateTopPadding().toPx() }
@@ -1154,6 +1158,7 @@ fun FlipBookCanvas(
 
                 if (curlSession.direction == TurnDirection.FORWARD) {
                   if (curLeftIdx != null) {
+                    val leftStickyNotes = state.stickyNotesByPage[curLeftIdx].orEmpty()
                     canvasRenderer.drawPageFace(
                       canvas = nc,
                       left = -pageW,
@@ -1163,13 +1168,25 @@ fun FlipBookCanvas(
                       bitmap = state.pageBitmaps[curLeftIdx],
                       paperFilterMode = state.paperFilter,
                       highlights = state.highlightsByPage[curLeftIdx].orEmpty(),
-                      stickyNotes = state.stickyNotesByPage[curLeftIdx].orEmpty(),
+                      stickyNotes = emptyList(),
                       drawAnnotationsImprint = state.showAnnotations,
                       hasLeftSpine = false,
                       hasRightSpine = true,
-                      drawStickyFlagsInsidePage = true,
-                      isLeftPageInDouble = true,
                     )
+                    if (state.showAnnotations && leftStickyNotes.isNotEmpty()) {
+                      canvasRenderer.drawPageStickyFlags(
+                        canvas = nc,
+                        pageLeft = -pageW,
+                        pageTop = 0f,
+                        pageWidthPx = pageW,
+                        pageHeightPx = pageH,
+                        stickyNotes = leftStickyNotes,
+                        isLeftPageInDouble = true,
+                        isRightPageInDouble = false,
+                        availableMarginPx = Float.POSITIVE_INFINITY,
+                        clipInsidePage = false,
+                      )
+                    }
                   }
                   canvasRenderer.drawTurningLeafCurl(
                     canvas = nc,
@@ -1193,6 +1210,7 @@ fun FlipBookCanvas(
                   )
                 } else {
                   if (curRightIdx != null) {
+                    val rightStickyNotes = state.stickyNotesByPage[curRightIdx].orEmpty()
                     canvasRenderer.drawPageFace(
                       canvas = nc,
                       left = 0f,
@@ -1202,13 +1220,25 @@ fun FlipBookCanvas(
                       bitmap = state.pageBitmaps[curRightIdx],
                       paperFilterMode = state.paperFilter,
                       highlights = state.highlightsByPage[curRightIdx].orEmpty(),
-                      stickyNotes = state.stickyNotesByPage[curRightIdx].orEmpty(),
+                      stickyNotes = emptyList(),
                       drawAnnotationsImprint = state.showAnnotations,
                       hasLeftSpine = true,
                       hasRightSpine = false,
-                      drawStickyFlagsInsidePage = true,
-                      isRightPageInDouble = true,
                     )
+                    if (state.showAnnotations && rightStickyNotes.isNotEmpty()) {
+                      canvasRenderer.drawPageStickyFlags(
+                        canvas = nc,
+                        pageLeft = 0f,
+                        pageTop = 0f,
+                        pageWidthPx = pageW,
+                        pageHeightPx = pageH,
+                        stickyNotes = rightStickyNotes,
+                        isLeftPageInDouble = false,
+                        isRightPageInDouble = true,
+                        availableMarginPx = Float.POSITIVE_INFINITY,
+                        clipInsidePage = false,
+                      )
+                    }
                   }
                   canvasRenderer.drawTurningLeafCurl(
                     canvas = nc,

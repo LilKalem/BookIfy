@@ -24,8 +24,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -35,6 +38,7 @@ import com.bookify.app.data.settings.AppSettings
 import com.bookify.app.data.settings.AppThemeMode
 import com.bookify.app.data.settings.PageLayoutPreference
 import com.bookify.app.data.settings.PaperFilterMode
+import com.bookify.app.ui.reader.PageFlipSoundPlayer
 import com.bookify.app.ui.theme.BookIfyTheme
 
 @Composable
@@ -43,9 +47,15 @@ fun SettingsScreen(
   onThemeSelected: (AppThemeMode) -> Unit,
   onPaperFilterSelected: (PaperFilterMode) -> Unit,
   onPageLayoutSelected: (PageLayoutPreference) -> Unit,
-  onFlipSoundToggled: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
+  onFlipSoundToggled: (Boolean) -> Unit = {},
 ) {
+  val context = LocalContext.current
+  val previewSoundPlayer = remember(context) { PageFlipSoundPlayer(context) }
+  DisposableEffect(previewSoundPlayer) {
+    onDispose { previewSoundPlayer.release() }
+  }
+
   LazyColumn(
     modifier = modifier.fillMaxSize().statusBarsPadding(),
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -131,7 +141,12 @@ fun SettingsScreen(
           }
           Switch(
             checked = settings.flipSoundEnabled,
-            onCheckedChange = onFlipSoundToggled,
+            onCheckedChange = { enabled ->
+              onFlipSoundToggled(enabled)
+              if (enabled) {
+                previewSoundPlayer.playFlipSound(enabled = true)
+              }
+            },
           )
         }
       }

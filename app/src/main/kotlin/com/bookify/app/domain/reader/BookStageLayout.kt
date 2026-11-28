@@ -22,11 +22,12 @@ data class ZoomPanState(
 
 /**
  * Pure Kotlin layout calculator adapted from AnyFlip's `getSpace`/`getFitWH` and `ThicknessManager`
- * so the PDF book always maintains balanced ~8-10% breathing room inside the safe viewport and
- * never clips or fills the screen edge-to-edge.
+ * so the PDF book keeps slim ~2% horizontal margins (setara ~115% zoom) and balanced vertical
+ * breathing room inside the safe viewport without clipping or colliding with the HUD.
  */
 object BookStageLayout {
-  const val DEFAULT_STAGE_MARGIN_FRACTION = 0.085f
+  const val DEFAULT_HORIZONTAL_MARGIN_FRACTION = 0.02f
+  const val DEFAULT_VERTICAL_MARGIN_FRACTION = 0.06f
 
   fun computeStageMetrics(
     viewportWidthPx: Float,
@@ -40,15 +41,16 @@ object BookStageLayout {
     totalPages: Int,
     currentPageIndex: Int,
     maxStackWidthPx: Float,
-    stageMarginFraction: Float = DEFAULT_STAGE_MARGIN_FRACTION,
+    horizontalMarginFraction: Float = DEFAULT_HORIZONTAL_MARGIN_FRACTION,
+    verticalMarginFraction: Float = DEFAULT_VERTICAL_MARGIN_FRACTION,
   ): BookStageMetrics {
     val safeW = (viewportWidthPx - safeInsetLeftPx - safeInsetRightPx).coerceAtLeast(1f)
     val safeH = (viewportHeightPx - safeInsetTopPx - safeInsetBottomPx).coerceAtLeast(1f)
-    val marginFrac = stageMarginFraction.coerceIn(0.04f, 0.22f)
+    val hMarginFrac = horizontalMarginFraction.coerceIn(0.01f, 0.22f)
+    val vMarginFrac = verticalMarginFraction.coerceIn(0.03f, 0.22f)
 
-    // Reserve balanced proportional breathing room on all 4 sides (book occupies ~83% of safe area)
-    val marginX = safeW * marginFrac
-    val marginY = safeH * marginFrac
+    val marginX = safeW * hMarginFrac
+    val marginY = safeH * vMarginFrac
 
     val (leftStackPx, rightStackPx) =
       computePageStackWidths(

@@ -104,7 +104,8 @@ private class AndroidPdfPageSession(
   override val pageCount: Int = renderer.pageCount
 
   private val mutex = Mutex()
-  private var closed = false
+  private val nativeLock = Any()
+  @Volatile private var closed = false
   private var cachedDimensions: List<PageDimensions>? = null
 
   private val bitmapCache: LruCache<PageCacheKey, Bitmap> =
@@ -120,9 +121,12 @@ private class AndroidPdfPageSession(
         check(!closed) { "PdfPageSession is closed" }
         cachedDimensions?.let { return@withLock it }
         val result =
-          (0 until pageCount).map { idx ->
-            renderer.openPage(idx).use { page ->
-              PageDimensions(pageIndex = idx, width = page.width, height = page.height)
+          synchronized(nativeLock) {
+            check(!closed) { "PdfPageSession is closed" }
+            (0 until pageCount).map { idx ->
+              renderer.openPage(idx).use { page ->
+                PageDimensions(pageIndex = idx, width = page.width, height = page.height)
+              }
             }
           }
         cachedDimensions = result
@@ -174,31 +178,36 @@ private class AndroidPdfPageSession(
 
   private fun renderInternal(pageIndex: Int, desiredWidthPx: Int): Bitmap {
     require(pageIndex in 0 until pageCount) { "Invalid page index $pageIndex of $pageCount" }
-    return renderer.openPage(pageIndex).use { page ->
-      val safeW = page.width.coerceAtLeast(1)
-      val safeH = page.height.coerceAtLeast(1)
-      val ratio = safeH.toFloat() / safeW.toFloat()
+    return synchronized(nativeLock) {
+      check(!closed) { "PdfPageSession is closed" }
+      renderer.openPage(pageIndex).use { page ->
+        val safeW = page.width.coerceAtLeast(1)
+        val safeH = page.height.coerceAtLeast(1)
+        val ratio = safeH.toFloat() / safeW.toFloat()
 
-      var outW = desiredWidthPx.coerceIn(80, MAX_BITMAP_EDGE_PX)
-      var outH = (outW * ratio).roundToInt().coerceAtLeast(80)
-      if (outH > MAX_BITMAP_EDGE_PX) {
-        outH = MAX_BITMAP_EDGE_PX
-        outW = (outH / ratio).roundToInt().coerceAtLeast(80)
+        var outW = desiredWidthPx.coerceIn(80, MAX_BITMAP_EDGE_PX)
+        var outH = (outW * ratio).roundToInt().coerceAtLeast(80)
+        if (outH > MAX_BITMAP_EDGE_PX) {
+          outH = MAX_BITMAP_EDGE_PX
+          outW = (outH / ratio).roundToInt().coerceAtLeast(80)
+        }
+
+        val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawColor(Color.WHITE)
+        page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        bitmap
       }
-
-      val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-      Canvas(bitmap).drawColor(Color.WHITE)
-      page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-      bitmap
     }
   }
 
   override fun close() {
-    if (!closed) {
-      closed = true
-      bitmapCache.evictAll()
-      runCatching { renderer.close() }
-      runCatching { descriptor.close() }
+    synchronized(nativeLock) {
+      if (!closed) {
+        closed = true
+        bitmapCache.evictAll()
+        runCatching { renderer.close() }
+        runCatching { descriptor.close() }
+      }
     }
   }
 

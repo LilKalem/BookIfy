@@ -36,6 +36,7 @@ data class SnappedFlagTarget(
 object StickyFlagGeometry {
   const val MIN_NORM_Y = 0.06f
   const val MAX_NORM_Y = 0.90f
+  const val DEFAULT_PROTRUSION_FRACTION = 0.42f
 
   fun resolveEdge(
     normX: Float,
@@ -73,12 +74,11 @@ object StickyFlagGeometry {
         .coerceIn(19f * density, 30f * density)
     val tipW = (flagH * 0.50f).coerceAtMost(flagW * 0.28f)
 
-    val maxProtrusion = (availableMarginPx - 4f * density).coerceAtLeast(flagW * 0.28f)
     val protrudePx =
       if (clipInsidePage) {
         0f
       } else {
-        (flagW * 0.56f).coerceAtMost(maxProtrusion)
+        flagW * DEFAULT_PROTRUSION_FRACTION
       }
 
     val edge = resolveEdge(normX, isLeftPageInDouble, isRightPageInDouble)

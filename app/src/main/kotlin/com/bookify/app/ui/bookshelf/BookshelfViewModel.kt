@@ -8,12 +8,15 @@ import com.bookify.app.data.db.ReadingStatus
 import com.bookify.app.data.pdf.PdfDocumentInspector
 import com.bookify.app.data.pdf.PdfInspectResult
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,6 +35,8 @@ class BookshelfViewModel(
 
   private val _openBookIdEvent = MutableStateFlow<Long?>(null)
   val openBookIdEvent: StateFlow<Long?> = _openBookIdEvent.asStateFlow()
+
+  private var availabilityJob: Job? = null
 
   val uiState: StateFlow<BookshelfUiState> =
     combine(
@@ -82,19 +87,27 @@ class BookshelfViewModel(
   }
 
   fun refreshAvailability() {
-    viewModelScope.launch {
-      try {
-        bookRepository.observeBooks().collect { books ->
-          val missing =
-            books.filterNot { pdfInspector.isUriAccessible(it.uriString) }.map { it.id }.toSet()
-          missingBookIds.value = missing
+    availabilityJob?.cancel()
+    availabilityJob =
+      viewModelScope.launch {
+        try {
+          bookRepository.observeBooks()
+            .map { books -> books.map { it.id to it.uriString } }
+            .distinctUntilChanged()
+            .collect { entries ->
+              val missing =
+                entries
+                  .filterNot { (_, uriString) -> pdfInspector.isUriAccessible(uriString) }
+                  .map { (id, _) -> id }
+                  .toSet()
+              missingBookIds.value = missing
+            }
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          // Availability check failure should not crash the shelf; missing checks stay conservative.
         }
-      } catch (e: CancellationException) {
-        throw e
-      } catch (_: Exception) {
-        // Availability check failure should not crash the shelf; missing checks stay conservative.
       }
-    }
   }
 
   fun onPdfSelected(uriString: String) {
@@ -148,6 +161,12 @@ class BookshelfViewModel(
     viewModelScope.launch {
       isImporting.value = true
       try {
+        val conflict = bookRepository.findBookByUri(newUriString)
+        if (conflict != null && conflict.id != bookId) {
+          _pendingMessage.value = BookshelfMessage.GenericError("File PDF ini sudah ada di rak buku Anda.")
+          return@launch
+        }
+
         when (val inspected = pdfInspector.inspectAndCacheCover(newUriString)) {
           is PdfInspectResult.Failure -> {
             _pendingMessage.value = BookshelfMessage.PdfError(inspected.error)

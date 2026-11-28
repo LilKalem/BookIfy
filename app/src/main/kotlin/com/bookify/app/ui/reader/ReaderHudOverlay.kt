@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.bookify.app.R
+import com.bookify.app.data.settings.PageLayoutPreference
 import com.bookify.app.data.settings.PaperFilterMode
 import com.bookify.app.domain.annotation.HighlightAnnotation
 import com.bookify.app.domain.annotation.HighlighterColor
@@ -175,7 +176,12 @@ fun ReaderHudOverlay(
             }
           }
 
-          val isDouble = spreads.getOrNull(currentSpreadIndex) is BookSpread.Double
+          val isDouble =
+            when (state.pageLayoutPreference) {
+              PageLayoutPreference.DOUBLE -> true
+              PageLayoutPreference.SINGLE -> false
+              PageLayoutPreference.AUTO -> viewportIsWide
+            }
           IconButton(onClick = onTogglePageLayout, modifier = Modifier.size(38.dp)) {
             Icon(
               painter =
@@ -432,7 +438,7 @@ fun ReaderHudOverlay(
               IconButton(onClick = onZoomIn, modifier = Modifier.size(38.dp)) {
                 Icon(
                   painter = painterResource(R.drawable.ic_zoom_in),
-                  contentDescription = stringResource(R.string.reader_zoom_reset),
+                  contentDescription = stringResource(R.string.reader_zoom_in),
                   tint = MaterialTheme.colorScheme.onSurface,
                   modifier = Modifier.size(19.dp),
                 )
@@ -694,7 +700,7 @@ private fun ZoomControlPill(
       IconButton(onClick = onZoomOut, modifier = Modifier.size(38.dp)) {
         Icon(
           painter = painterResource(R.drawable.ic_zoom_out),
-          contentDescription = null,
+          contentDescription = stringResource(R.string.reader_zoom_out),
           tint = MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.size(18.dp),
         )
@@ -708,7 +714,7 @@ private fun ZoomControlPill(
       IconButton(onClick = onZoomIn, modifier = Modifier.size(38.dp)) {
         Icon(
           painter = painterResource(R.drawable.ic_zoom_in),
-          contentDescription = null,
+          contentDescription = stringResource(R.string.reader_zoom_in),
           tint = MaterialTheme.colorScheme.onSurface,
           modifier = Modifier.size(18.dp),
         )

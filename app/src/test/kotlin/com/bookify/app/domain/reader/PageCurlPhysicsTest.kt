@@ -199,11 +199,69 @@ class PageCurlPhysicsTest {
   }
 
   @Test
-  fun synthesizePaperSwishPcm_generatesNonSilentBoundedOfflineWaveform() {
+  fun computeHalfPlaneClipPolygon_partitionsStageIncludingProtrudingFlagsAcrossFoldLine() {
+    val w = 400f
+    val h = 600f
+    val curl = PageCurlPhysics.computeCurl(w, h, CurlSide.RIGHT, Vec2(w, h), Vec2(120f, 520f))
+
+    val stationaryPoly =
+      PageCurlPhysics.computeHalfPlaneClipPolygon(
+        pageWidth = w,
+        pageHeight = h,
+        foldMidpoint = curl.foldMidpoint,
+        foldNormal = curl.foldNormal,
+        keepStationarySide = true,
+      )
+    val liftedPoly =
+      PageCurlPhysics.computeHalfPlaneClipPolygon(
+        pageWidth = w,
+        pageHeight = h,
+        foldMidpoint = curl.foldMidpoint,
+        foldNormal = curl.foldNormal,
+        keepStationarySide = false,
+      )
+
+    assertTrue(stationaryPoly.size >= 3)
+    assertTrue(liftedPoly.size >= 3)
+
+    // Spine center lies strictly on the stationary side; protruding outer-edge flag lies on lifted side
+    assertTrue(isPointInsideConvexPolygon(Vec2(0f, h * 0.5f), stationaryPoly))
+    assertFalse(isPointInsideConvexPolygon(Vec2(0f, h * 0.5f), liftedPoly))
+    assertTrue(isPointInsideConvexPolygon(Vec2(w + 80f, h), liftedPoly))
+    assertFalse(isPointInsideConvexPolygon(Vec2(w + 80f, h), stationaryPoly))
+  }
+
+  private fun isPointInsideConvexPolygon(p: Vec2, polygon: List<Vec2>): Boolean {
+    if (polygon.size < 3) return false
+    var sign = 0f
+    for (i in polygon.indices) {
+      val a = polygon[i]
+      val b = polygon[(i + 1) % polygon.size]
+      val cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
+      if (abs(cross) > 1e-2f) {
+        if (sign == 0f) {
+          sign = cross
+        } else if (sign * cross < 0f) {
+          return false
+        }
+      }
+    }
+    return true
+  }
+
+  @Test
+  fun synthesizePaperSwishPcm_generatesAudibleNormalizedWaveformAndValidWavHeader() {
     val pcm = PageFlipSoundPlayer.synthesizePaperSwishPcm()
-    assertTrue("PCM buffer should cover ~190ms at 22050Hz", pcm.size > 3500)
+    assertTrue("PCM buffer should cover ~210ms at 22050Hz", pcm.size > 4000)
     val peak = pcm.maxOf { abs(it.toInt()) }
-    assertTrue("Waveform should have audible non-zero energy (peak=$peak)", peak > 1000)
-    assertTrue("Waveform should not clip hard", peak < Short.MAX_VALUE)
+    assertTrue("Peak should be clearly audible after normalization (peak=$peak)", peak > 20000)
+    assertTrue("Peak must stay below clipping threshold (peak=$peak)", peak < Short.MAX_VALUE)
+
+    val wav = PageFlipSoundPlayer.encodeMonoPcm16Wav(pcm, 22050)
+    assertEquals(44 + pcm.size * 2, wav.size)
+    assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+    assertEquals("WAVE", String(wav, 8, 4, Charsets.US_ASCII))
+    assertEquals("fmt ", String(wav, 12, 4, Charsets.US_ASCII))
+    assertEquals("data", String(wav, 36, 4, Charsets.US_ASCII))
   }
 }

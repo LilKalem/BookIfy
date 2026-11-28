@@ -464,6 +464,35 @@ object PageCurlPhysics {
     return output
   }
 
+  /**
+   * Computes a large stage-covering half-plane clip polygon on either the stationary front side
+   * (`keepStationarySide = true`, `(X - foldMidpoint) · foldNormal <= 0`) or the lifted/revealed
+   * side (`keepStationarySide = false`, `>= 0`). Unlike page-rect clipping, this preserves outer
+   * protruding sticky flags so they bend seamlessly along the exact fold line.
+   */
+  fun computeHalfPlaneClipPolygon(
+    pageWidth: Float,
+    pageHeight: Float,
+    foldMidpoint: Vec2,
+    foldNormal: Vec2,
+    keepStationarySide: Boolean,
+  ): List<Vec2> {
+    val margin = maxOf(pageWidth, pageHeight) * 2.5f
+    val stageQuad =
+      listOf(
+        Vec2(-pageWidth - margin, -margin),
+        Vec2(pageWidth + margin, -margin),
+        Vec2(pageWidth + margin, pageHeight + margin),
+        Vec2(-pageWidth - margin, pageHeight + margin),
+      )
+    return clipPolygonHalfPlane(
+      polygon = stageQuad,
+      mid = foldMidpoint,
+      normal = foldNormal,
+      keepNegativeSide = keepStationarySide,
+    )
+  }
+
   private fun identityMatrix3x3(): FloatArray =
     floatArrayOf(
       1f, 0f, 0f,

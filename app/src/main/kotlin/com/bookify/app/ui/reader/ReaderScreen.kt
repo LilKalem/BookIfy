@@ -1,5 +1,6 @@
 package com.bookify.app.ui.reader
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -14,7 +16,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -72,7 +73,6 @@ fun ReaderScreen(
   onSelectTool: (ReaderTool) -> Unit,
   onSelectHighlightColor: (HighlighterColor) -> Unit,
   onSelectHighlightInputMode: (HighlightInputMode) -> Unit,
-  onSelectStickyColor: (StickyNoteColor) -> Unit = {},
   onRequestSpreadWindow: (List<BookSpread>, Int, Int, Int) -> Unit,
   onRequestThumbnail: (Int) -> Unit,
   onRequestPageText: (Int) -> Unit,
@@ -88,6 +88,7 @@ fun ReaderScreen(
   onDeleteStickyNote: (Long) -> Unit,
   onConsumeFeedback: () -> Unit,
   modifier: Modifier = Modifier,
+  onSelectStickyColor: (StickyNoteColor) -> Unit = {},
 ) {
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
@@ -126,11 +127,9 @@ fun ReaderScreen(
     }
   }
 
-  Scaffold(
-    modifier = modifier.fillMaxSize(),
-    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    containerColor = MaterialTheme.colorScheme.background,
-  ) { _ ->
+  Box(
+    modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+  ) {
     when (val load = state.loadState) {
       ReaderLoadState.Loading -> {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -276,11 +275,17 @@ fun ReaderScreen(
         }
       }
     }
-  }
 
-  stickyEditorTarget?.let { target ->
+    SnackbarHost(
+      hostState = snackbarHostState,
+      modifier =
+        Modifier.align(Alignment.BottomCenter)
+          .navigationBarsPadding()
+          .padding(bottom = 12.dp),
+    )
+
     StickyNoteDialogSheet(
-      target = target,
+      target = stickyEditorTarget,
       onDismiss = { stickyEditorTarget = null },
       onSaveNew = onAddStickyNote,
       onSaveEdit = onUpdateStickyNote,

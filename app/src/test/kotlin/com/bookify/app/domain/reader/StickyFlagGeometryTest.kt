@@ -69,12 +69,14 @@ class StickyFlagGeometryTest {
   }
 
   @Test
-  fun computeFlagBounds_protrudesIntoAvailableMarginWithoutClipping() {
+  fun computeFlagBounds_protrudesConsistentlyRegardlessOfAvailableMargin() {
     val density = 2f
-    val marginPx = 70f
-    val leftBounds =
+    val narrowMarginPx = 20f
+    val wideMarginPx = 120f
+
+    val leftNarrow =
       StickyFlagGeometry.computeFlagBounds(
-        pageLeft = 70f,
+        pageLeft = 20f,
         pageTop = 100f,
         pageWidthPx = 460f,
         pageHeightPx = 700f,
@@ -84,7 +86,21 @@ class StickyFlagGeometryTest {
         density = density,
         isLeftPageInDouble = true,
         isRightPageInDouble = false,
-        availableMarginPx = marginPx,
+        availableMarginPx = narrowMarginPx,
+      )
+    val leftWide =
+      StickyFlagGeometry.computeFlagBounds(
+        pageLeft = 20f,
+        pageTop = 100f,
+        pageWidthPx = 460f,
+        pageHeightPx = 700f,
+        normX = 0f,
+        normY = 0.5f,
+        size = StickyNoteSize.MEDIUM,
+        density = density,
+        isLeftPageInDouble = true,
+        isRightPageInDouble = false,
+        availableMarginPx = wideMarginPx,
       )
     val rightBounds =
       StickyFlagGeometry.computeFlagBounds(
@@ -98,18 +114,17 @@ class StickyFlagGeometryTest {
         density = density,
         isLeftPageInDouble = false,
         isRightPageInDouble = true,
-        availableMarginPx = marginPx,
+        availableMarginPx = narrowMarginPx,
       )
 
-    // Left flag extends left past pageLeft = 70f while staying inside 4dp margin buffer
-    assertTrue(leftBounds.left < 70f)
-    assertTrue(leftBounds.left >= 70f - marginPx + 4f * density - 0.1f)
-    assertEquals(70f, leftBounds.pageEdgeX, 0.01f)
+    val expectedLeftProtrude = leftNarrow.width * StickyFlagGeometry.DEFAULT_PROTRUSION_FRACTION
+    assertEquals(20f - expectedLeftProtrude, leftNarrow.left, 0.05f)
+    assertEquals(leftNarrow, leftWide)
+    assertEquals(20f, leftNarrow.pageEdgeX, 0.01f)
 
-    // Right flag extends right past pageRight = 990f while staying inside 4dp margin buffer
     val pageRight = 530f + 460f
-    assertTrue(rightBounds.left + rightBounds.width > pageRight)
-    assertTrue(rightBounds.left + rightBounds.width <= pageRight + marginPx - 4f * density + 0.1f)
+    val expectedRightProtrude = rightBounds.width * StickyFlagGeometry.DEFAULT_PROTRUSION_FRACTION
+    assertEquals(pageRight + expectedRightProtrude, rightBounds.left + rightBounds.width, 0.05f)
     assertEquals(pageRight, rightBounds.pageEdgeX, 0.01f)
   }
 

@@ -19,6 +19,7 @@ import com.bookify.app.ui.theme.isDarkThemeResolved
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
 
     val container = (application as BookIfyApp).container
     setContent {

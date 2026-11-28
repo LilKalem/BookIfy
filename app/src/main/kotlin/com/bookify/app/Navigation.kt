@@ -30,8 +30,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.bookify.app.ui.bookshelf.BookshelfMessage
 import com.bookify.app.ui.bookshelf.BookshelfScreen
@@ -231,6 +233,11 @@ fun MainNavigation(container: AppContainer) {
         NavDisplay(
           backStack = backStack,
           onBack = { backStack.removeLastOrNull() },
+          entryDecorators =
+            listOf(
+              rememberSaveableStateHolderNavEntryDecorator(),
+              rememberViewModelStoreNavEntryDecorator(),
+            ),
           modifier = Modifier.weight(1f).fillMaxSize(),
           entryProvider =
             entryProvider {

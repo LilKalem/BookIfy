@@ -24,6 +24,7 @@ import com.bookify.app.domain.annotation.StickyNoteColor
 import com.bookify.app.domain.reader.CurlGeometry
 import com.bookify.app.domain.reader.CurlSide
 import com.bookify.app.domain.reader.FlagEdge
+import com.bookify.app.domain.reader.PageCurlPhysics
 import com.bookify.app.domain.reader.PaperColorFilter
 import com.bookify.app.domain.reader.StickyFlagBounds
 import com.bookify.app.domain.reader.StickyFlagGeometry
@@ -66,6 +67,8 @@ internal class BookPageCanvasRenderer(private val density: Float) {
   private val frontClipPath = NativePath()
   private val liftedClipPath = NativePath()
   private val backClipPath = NativePath()
+  private val stationaryHalfPlanePath = NativePath()
+  private val liftedHalfPlanePath = NativePath()
   private val reflectionMatrix = Matrix()
   private val backFlipMatrix = Matrix()
   private val combinedMatrix = Matrix()
@@ -320,6 +323,33 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     val leafLeft = if (curl.side == CurlSide.RIGHT) 0f else -pageW
     val hasLeftSpineOnFront = curl.side == CurlSide.RIGHT && isDoubleSpread
     val hasRightSpineOnFront = curl.side == CurlSide.LEFT && isDoubleSpread
+    val isFrontLeftInDouble = isDoubleSpread && curl.side == CurlSide.LEFT
+    val isFrontRightInDouble = isDoubleSpread && curl.side == CurlSide.RIGHT
+
+    val stationaryHalfPlane =
+      if (!curl.isFlat) {
+        PageCurlPhysics.computeHalfPlaneClipPolygon(
+          pageWidth = pageW,
+          pageHeight = pageH,
+          foldMidpoint = curl.foldMidpoint,
+          foldNormal = curl.foldNormal,
+          keepStationarySide = true,
+        ).also { buildPath(stationaryHalfPlanePath, it) }
+      } else {
+        emptyList()
+      }
+    val liftedHalfPlane =
+      if (!curl.isFlat) {
+        PageCurlPhysics.computeHalfPlaneClipPolygon(
+          pageWidth = pageW,
+          pageHeight = pageH,
+          foldMidpoint = curl.foldMidpoint,
+          foldNormal = curl.foldNormal,
+          keepStationarySide = false,
+        ).also { buildPath(liftedHalfPlanePath, it) }
+      } else {
+        emptyList()
+      }
 
     // 1. Revealed under-page occupying the leaf's slot
     if (hasUnderPage) {
@@ -332,14 +362,30 @@ internal class BookPageCanvasRenderer(private val density: Float) {
         bitmap = underPageBitmap,
         paperFilterMode = paperFilterMode,
         highlights = underHighlights,
-        stickyNotes = underStickyNotes,
+        stickyNotes = emptyList(),
         drawAnnotationsImprint = showAnnotations,
         hasLeftSpine = hasLeftSpineOnFront,
         hasRightSpine = hasRightSpineOnFront,
-        drawStickyFlagsInsidePage = true,
-        isLeftPageInDouble = isDoubleSpread && curl.side == CurlSide.LEFT,
-        isRightPageInDouble = isDoubleSpread && curl.side == CurlSide.RIGHT,
       )
+
+      // Under-page sticky flags revealed progressively as the turning sheet lifts past the fold line
+      if (showAnnotations && !curl.isFlat && underStickyNotes.isNotEmpty() && liftedHalfPlane.size >= 3) {
+        canvas.save()
+        canvas.clipPath(liftedHalfPlanePath)
+        drawPageStickyFlags(
+          canvas = canvas,
+          pageLeft = leafLeft,
+          pageTop = 0f,
+          pageWidthPx = pageW,
+          pageHeightPx = pageH,
+          stickyNotes = underStickyNotes,
+          isLeftPageInDouble = isFrontLeftInDouble,
+          isRightPageInDouble = isFrontRightInDouble,
+          availableMarginPx = Float.POSITIVE_INFINITY,
+          clipInsidePage = false,
+        )
+        canvas.restore()
+      }
 
       // AnyFlip Layer 1 (`flipBackShadow`): cast shadow thrown onto the revealed under-page
       if (!curl.isFlat && curl.liftedCornerPolygon.size >= 3 && curl.edgeFade > 0.01f) {
@@ -388,15 +434,46 @@ internal class BookPageCanvasRenderer(private val density: Float) {
         bitmap = frontBitmap,
         paperFilterMode = paperFilterMode,
         highlights = frontHighlights,
-        stickyNotes = frontStickyNotes,
+        stickyNotes = emptyList(),
         drawAnnotationsImprint = showAnnotations,
         hasLeftSpine = hasLeftSpineOnFront,
         hasRightSpine = hasRightSpineOnFront,
-        drawStickyFlagsInsidePage = true,
-        isLeftPageInDouble = isDoubleSpread && curl.side == CurlSide.LEFT,
-        isRightPageInDouble = isDoubleSpread && curl.side == CurlSide.RIGHT,
       )
       canvas.restore()
+
+      // Stationary half of front sticky flags (unclipped outside page edges, clipped strictly at fold line)
+      if (showAnnotations && frontStickyNotes.isNotEmpty()) {
+        if (curl.isFlat) {
+          drawPageStickyFlags(
+            canvas = canvas,
+            pageLeft = leafLeft,
+            pageTop = 0f,
+            pageWidthPx = pageW,
+            pageHeightPx = pageH,
+            stickyNotes = frontStickyNotes,
+            isLeftPageInDouble = isFrontLeftInDouble,
+            isRightPageInDouble = isFrontRightInDouble,
+            availableMarginPx = Float.POSITIVE_INFINITY,
+            clipInsidePage = false,
+          )
+        } else if (stationaryHalfPlane.size >= 3) {
+          canvas.save()
+          canvas.clipPath(stationaryHalfPlanePath)
+          drawPageStickyFlags(
+            canvas = canvas,
+            pageLeft = leafLeft,
+            pageTop = 0f,
+            pageWidthPx = pageW,
+            pageHeightPx = pageH,
+            stickyNotes = frontStickyNotes,
+            isLeftPageInDouble = isFrontLeftInDouble,
+            isRightPageInDouble = isFrontRightInDouble,
+            availableMarginPx = Float.POSITIVE_INFINITY,
+            clipInsidePage = false,
+          )
+          canvas.restore()
+        }
+      }
     }
 
     // 3. Curled-over reverse face (`upMask` clipped to `curledBackPolygon`)
@@ -448,13 +525,10 @@ internal class BookPageCanvasRenderer(private val density: Float) {
           bitmap = backBitmap,
           paperFilterMode = paperFilterMode,
           highlights = backHighlights,
-          stickyNotes = backStickyNotes,
+          stickyNotes = emptyList(),
           drawAnnotationsImprint = showAnnotations,
           hasLeftSpine = curl.side == CurlSide.LEFT && isDoubleSpread,
           hasRightSpine = curl.side == CurlSide.RIGHT && isDoubleSpread,
-          drawStickyFlagsInsidePage = true,
-          isLeftPageInDouble = isDoubleSpread && curl.side == CurlSide.RIGHT,
-          isRightPageInDouble = isDoubleSpread && curl.side == CurlSide.LEFT,
         )
         canvas.restore()
       } else {
@@ -528,6 +602,79 @@ internal class BookPageCanvasRenderer(private val density: Float) {
       canvas.drawPath(backClipPath, strokePaint)
 
       canvas.restore()
+
+      // Curled-over sticky flags (outside backClipPath so protruding tips remain intact across the fold!)
+      if (showAnnotations && liftedHalfPlane.size >= 3) {
+        if (useRealBackPage) {
+          // Turning front page's sticky flag mirrored on the back while curling, fading cleanly before landing
+          if (frontStickyNotes.isNotEmpty()) {
+            val frontBackFade = 1f - ((curl.progress - 0.60f) / 0.36f).coerceIn(0f, 1f)
+            if (frontBackFade > 0.02f) {
+              canvas.save()
+              canvas.concat(reflectionMatrix)
+              canvas.clipPath(liftedHalfPlanePath)
+              drawPageStickyFlags(
+                canvas = canvas,
+                pageLeft = leafLeft,
+                pageTop = 0f,
+                pageWidthPx = pageW,
+                pageHeightPx = pageH,
+                stickyNotes = frontStickyNotes,
+                isLeftPageInDouble = isFrontLeftInDouble,
+                isRightPageInDouble = isFrontRightInDouble,
+                availableMarginPx = Float.POSITIVE_INFINITY,
+                clipInsidePage = false,
+                alpha = 0.82f * frontBackFade,
+                titleAlpha = 0.32f * frontBackFade,
+              )
+              canvas.restore()
+            }
+          }
+          // Real reverse page's sticky flags landing upright onto the opposite side of the spread
+          if (backStickyNotes.isNotEmpty()) {
+            canvas.save()
+            canvas.concat(reflectionMatrix)
+            canvas.clipPath(liftedHalfPlanePath)
+            canvas.concat(backFlipMatrix)
+            drawPageStickyFlags(
+              canvas = canvas,
+              pageLeft = 0f,
+              pageTop = 0f,
+              pageWidthPx = pageW,
+              pageHeightPx = pageH,
+              stickyNotes = backStickyNotes,
+              isLeftPageInDouble = isDoubleSpread && curl.side == CurlSide.RIGHT,
+              isRightPageInDouble = isDoubleSpread && curl.side == CurlSide.LEFT,
+              availableMarginPx = Float.POSITIVE_INFINITY,
+              clipInsidePage = false,
+            )
+            canvas.restore()
+          }
+        } else if (frontStickyNotes.isNotEmpty()) {
+          // Single-page mode: mirrored sticky flag bends with the curled sheet & fades out upon commit
+          val endFade = if (curl.progress > 0.88f) ((1f - curl.progress) / 0.12f).coerceIn(0f, 1f) else 1f
+          if (endFade > 0.02f) {
+            canvas.save()
+            canvas.concat(reflectionMatrix)
+            canvas.clipPath(liftedHalfPlanePath)
+            drawPageStickyFlags(
+              canvas = canvas,
+              pageLeft = leafLeft,
+              pageTop = 0f,
+              pageWidthPx = pageW,
+              pageHeightPx = pageH,
+              stickyNotes = frontStickyNotes,
+              isLeftPageInDouble = false,
+              isRightPageInDouble = false,
+              availableMarginPx = Float.POSITIVE_INFINITY,
+              clipInsidePage = false,
+              alpha = 0.88f * endFade,
+              titleAlpha = 0.36f * endFade,
+            )
+            canvas.restore()
+          }
+        }
+      }
     }
   }
 
@@ -620,6 +767,8 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     availableMarginPx: Float,
     clipInsidePage: Boolean = false,
     hiddenNoteId: Long? = null,
+    alpha: Float = 1f,
+    titleAlpha: Float = alpha,
   ) {
     if (stickyNotes.isEmpty()) return
     for (note in stickyNotes) {
@@ -644,6 +793,8 @@ internal class BookPageCanvasRenderer(private val density: Float) {
         bounds = bounds,
         title = note.title,
         color = note.color,
+        alpha = alpha,
+        titleAlpha = titleAlpha,
       )
     }
   }
@@ -658,6 +809,7 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     color: StickyNoteColor,
     alpha: Float = 1f,
     isGhost: Boolean = false,
+    titleAlpha: Float = alpha,
   ) {
     val aScale = alpha.coerceIn(0f, 1f)
     val l = bounds.left
@@ -732,11 +884,12 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     canvas.drawPath(tmpPath, strokePaint)
 
     // 5. Title text ONLY (ellipsized cleanly inside available body)
-    if (title.isNotBlank()) {
+    val tScale = titleAlpha.coerceIn(0f, 1f)
+    if (title.isNotBlank() && tScale > 0.01f) {
       val inkColor = color.inkArgb.toInt()
       noteTitlePaint.color =
         NativeColor.argb(
-          (255f * aScale).toInt().coerceIn(0, 255),
+          (255f * tScale).toInt().coerceIn(0, 255),
           NativeColor.red(inkColor),
           NativeColor.green(inkColor),
           NativeColor.blue(inkColor),
