@@ -1,0 +1,103 @@
+<resources>
+    <string name="app_name">BookIfy</string>
+
+    <!-- Navigasi & Umum -->
+    <string name="nav_bookshelf">Rak Buku</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="action_back">Kembali</string>
+    <string name="action_cancel">Batal</string>
+    <string name="action_save">Simpan</string>
+    <string name="action_delete">Hapus</string>
+    <string name="action_retry">Coba Lagi</string>
+    <string name="action_undo">Urungkan</string>
+    <string name="action_close">Tutup</string>
+
+    <!-- Rak Buku (F-02) -->
+    <string name="bookshelf_title">Rak Buku</string>
+    <string name="bookshelf_search_hint">Cari judul buku...</string>
+    <string name="bookshelf_add_pdf">Tambah PDF</string>
+    <string name="bookshelf_add_first_pdf">Tambah PDF Pertama</string>
+    <string name="bookshelf_continue_reading">Lanjutkan Membaca</string>
+    <string name="bookshelf_continue_cta">Lanjutkan</string>
+    <string name="bookshelf_empty_title">Rak Bukumu Masih Kosong</string>
+    <string name="bookshelf_empty_subtitle">Tambahkan file PDF dari perangkatmu untuk mulai membaca ala buku fisik dengan stabilo dan catatan tempel.</string>
+    <string name="bookshelf_empty_search">Tidak ada buku yang cocok dengan \"%1$s\".</string>
+    <string name="bookshelf_page_progress">Hal %1$d / %2$d</string>
+    <string name="bookshelf_pages_count">%1$d halaman</string>
+    <string name="bookshelf_missing_file">File tidak ditemukan</string>
+    <string name="bookshelf_relink_file">Tautkan Ulang</string>
+    <string name="bookshelf_delete_title">Hapus dari Rak Buku?</string>
+    <string name="bookshelf_delete_message">\"%1$s\" beserta stabilo dan catatan tempelnya akan dihapus dari BookIfy. File PDF asli di perangkatmu tidak akan terhapus.</string>
+    <string name="bookshelf_duplicate_opened">Buku sudah ada di rak, membuka langsung.</string>
+    <string name="bookshelf_relink_success">File berhasil ditautkan ulang.</string>
+    <string name="bookshelf_delete_success">Buku dihapus dari rak.</string>
+    <string name="bookshelf_importing">Memeriksa file PDF...</string>
+    <string name="bookshelf_delete_cd">Hapus buku %1$s</string>
+
+    <!-- Error PDF -->
+    <string name="error_pdf_invalid">File ini bukan dokumen PDF yang valid atau rusak.</string>
+    <string name="error_pdf_password">PDF terkunci password belum didukung di v1.0.</string>
+    <string name="error_pdf_empty">Dokumen PDF ini tidak memiliki halaman.</string>
+    <string name="error_pdf_permission">Izin akses file PDF ditolak atau dicabut oleh sistem.</string>
+    <string name="error_pdf_not_found">File PDF tidak ditemukan. Mungkin telah dipindah atau dihapus.</string>
+    <string name="error_pdf_io">Gagal membaca file PDF (%1$s).</string>
+
+    <!-- Pengaturan (F-01) -->
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_section_appearance">Tampilan Aplikasi</string>
+    <string name="settings_theme_label">Tema Warna</string>
+    <string name="settings_theme_dark">Gelap Kafe</string>
+    <string name="settings_theme_light">Terang Kertas</string>
+    <string name="settings_theme_system">Ikuti Sistem</string>
+    <string name="settings_section_reader">Default Pembaca Buku</string>
+    <string name="settings_paper_label">Filter Kertas Halaman</string>
+    <string name="settings_paper_warm">Perkamen Hangat</string>
+    <string name="settings_paper_night">Malam</string>
+    <string name="settings_paper_original">Asli</string>
+    <string name="settings_layout_label">Tata Letak Halaman</string>
+    <string name="settings_layout_auto">Otomatis (Adaptif)</string>
+    <string name="settings_layout_single">1 Halaman</string>
+    <string name="settings_layout_double">2 Halaman (Buku)</string>
+    <string name="settings_flip_sound_label">Suara Balik Kertas</string>
+    <string name="settings_flip_sound_desc">Putar gesekan kertas lembut secara offline saat membalik halaman.</string>
+    <string name="settings_section_about">Tentang BookIfy</string>
+    <string name="settings_version_label">Versi 1.0 (Offline Penuh)</string>
+    <string name="settings_privacy_note">Semua buku, stabilo, dan catatan tempel disimpan lokal di perangkatmu tanpa pelacakan atau koneksi internet.</string>
+
+    <!-- Reader (F-03, F-04, F-05, F-06, F-07) -->
+    <string name="reader_loading">Membuka buku...</string>
+    <string name="reader_page_indicator">Hal %1$d / %2$d</string>
+    <string name="reader_jump_title">Loncat ke Halaman</string>
+    <string name="reader_jump_hint">Nomor halaman (1 – %1$d)</string>
+    <string name="reader_jump_invalid">Masukkan nomor halaman antara 1 sampai %1$d.</string>
+    <string name="reader_jump_go">Buka</string>
+    <string name="reader_thumbnails_title">Daftar Halaman</string>
+    <string name="reader_tool_read">Baca</string>
+    <string name="reader_tool_highlight">Stabilo</string>
+    <string name="reader_tool_sticky">Catatan</string>
+    <string name="reader_tool_pages">Halaman</string>
+    <string name="reader_toggle_annotations_hide">Sembunyikan anotasi</string>
+    <string name="reader_toggle_annotations_show">Tampilkan anotasi</string>
+    <string name="reader_toggle_layout_single">Beralih ke 1 halaman</string>
+    <string name="reader_toggle_layout_double">Beralih ke 2 halaman</string>
+    <string name="reader_highlight_auto">Pilih Teks</string>
+    <string name="reader_highlight_manual">Coret Manual</string>
+    <string name="reader_highlight_scanned_hint">Halaman ini berupa gambar/scan — gunakan mode Coret Manual.</string>
+    <string name="reader_highlight_deleted">Stabilo dihapus</string>
+    <string name="reader_highlight_change_color">Ganti warna stabilo</string>
+    <string name="reader_sticky_new_title">Catatan Tempel Baru</string>
+    <string name="reader_sticky_edit_title">Detail Catatan Tempel</string>
+    <string name="reader_sticky_field_title">Judul Catatan</string>
+    <string name="reader_sticky_field_body">Isi Catatan</string>
+    <string name="reader_sticky_title_error">Judul catatan tidak boleh kosong.</string>
+    <string name="reader_sticky_color_label">Warna Flag</string>
+    <string name="reader_sticky_size_label">Ukuran Flag</string>
+    <string name="reader_sticky_size_compact">Ringkas</string>
+    <string name="reader_sticky_size_medium">Sedang</string>
+    <string name="reader_sticky_tap_hint">Tarik flag warna ke tepi kiri/kanan buku</string>
+    <string name="reader_zoom_reset">Reset Zoom</string>
+    <string name="reader_prev_page">Halaman sebelumnya</string>
+    <string name="reader_next_page">Halaman berikutnya</string>
+    <string name="reader_sound_on">Matikan suara balik kertas</string>
+    <string name="reader_sound_off">Aktifkan suara balik kertas</string>
+</resources>
