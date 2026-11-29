@@ -1,7 +1,15 @@
 package com.bookify.app.ui.bookshelf
 
 import com.bookify.app.data.db.BookRecord
+import com.bookify.app.data.db.ReadingStatus
 import com.bookify.app.data.pdf.PdfOpenError
+
+enum class BookshelfSortOrder {
+  LAST_READ,
+  RECENTLY_ADDED,
+  TITLE_ASC,
+  PROGRESS_DESC,
+}
 
 sealed interface BookshelfMessage {
   data object DuplicateOpened : BookshelfMessage
@@ -27,6 +35,9 @@ sealed interface BookshelfUiState {
     val searchQuery: String,
     val missingBookIds: Set<Long>,
     val isImporting: Boolean,
+    val selectedStatusFilter: ReadingStatus? = null,
+    val sortOrder: BookshelfSortOrder = BookshelfSortOrder.LAST_READ,
+    val statusCounts: Map<ReadingStatus, Int> = emptyMap(),
   ) : BookshelfUiState
 
   data class Error(val message: String) : BookshelfUiState

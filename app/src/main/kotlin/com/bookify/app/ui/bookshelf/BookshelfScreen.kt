@@ -21,14 +21,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,6 +84,9 @@ fun BookshelfScreen(
   onDeleteBookConfirmed: (Long) -> Unit,
   onRetryClick: () -> Unit,
   modifier: Modifier = Modifier,
+  onStatusFilterSelected: (ReadingStatus?) -> Unit = {},
+  onSortOrderSelected: (BookshelfSortOrder) -> Unit = {},
+  onUpdateReadingStatus: (Long, ReadingStatus) -> Unit = { _, _ -> },
 ) {
   var bookPendingDeletion by remember { mutableStateOf<BookRecord?>(null) }
 
@@ -105,6 +114,9 @@ fun BookshelfScreen(
           onOpenBookClick = onOpenBookClick,
           onRelinkBookClick = onRelinkBookClick,
           onRequestDelete = { bookPendingDeletion = it },
+          onStatusFilterSelected = onStatusFilterSelected,
+          onSortOrderSelected = onSortOrderSelected,
+          onUpdateReadingStatus = onUpdateReadingStatus,
         )
       }
     }
@@ -190,7 +202,12 @@ private fun BookshelfContent(
   onOpenBookClick: (Long) -> Unit,
   onRelinkBookClick: (Long) -> Unit,
   onRequestDelete: (BookRecord) -> Unit,
+  onStatusFilterSelected: (ReadingStatus?) -> Unit,
+  onSortOrderSelected: (BookshelfSortOrder) -> Unit,
+  onUpdateReadingStatus: (Long, ReadingStatus) -> Unit,
 ) {
+  var showSortMenu by remember { mutableStateOf(false) }
+
   LazyVerticalGrid(
     columns = GridCells.Adaptive(minSize = 152.dp),
     modifier = Modifier.fillMaxSize(),
@@ -200,11 +217,73 @@ private fun BookshelfContent(
   ) {
     item(span = { GridItemSpan(maxLineSpan) }) {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-          text = stringResource(R.string.bookshelf_title),
-          style = MaterialTheme.typography.displaySmall,
-          color = MaterialTheme.colorScheme.onSurface,
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = stringResource(R.string.bookshelf_title),
+            style = MaterialTheme.typography.displaySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+          )
+
+          if (state.allBooksCount > 1) {
+            Box {
+              Surface(
+                modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { showSortMenu = true },
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Icon(
+                    painter = painterResource(R.drawable.ic_sort),
+                    contentDescription = stringResource(R.string.bookshelf_sort_cd),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Text(
+                    text = sortOrderLabel(state.sortOrder),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                }
+              }
+
+              DropdownMenu(
+                expanded = showSortMenu,
+                onDismissRequest = { showSortMenu = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+              ) {
+                BookshelfSortOrder.entries.forEach { order ->
+                  DropdownMenuItem(
+                    text = {
+                      Text(
+                        text = sortOrderLabel(order),
+                        style = MaterialTheme.typography.labelLarge,
+                        color =
+                          if (order == state.sortOrder) {
+                            MaterialTheme.colorScheme.primary
+                          } else {
+                            MaterialTheme.colorScheme.onSurface
+                          },
+                      )
+                    },
+                    onClick = {
+                      showSortMenu = false
+                      onSortOrderSelected(order)
+                    },
+                  )
+                }
+              }
+            }
+          }
+        }
 
         if (state.allBooksCount > 0) {
           OutlinedTextField(
@@ -271,10 +350,78 @@ private fun BookshelfContent(
             style = MaterialTheme.typography.labelLarge,
           )
         }
+
+        if (state.allBooksCount > 0) {
+          LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            item {
+              val selected = state.selectedStatusFilter == null
+              FilterChip(
+                selected = selected,
+                onClick = { onStatusFilterSelected(null) },
+                modifier = Modifier.heightIn(min = 36.dp),
+                shape = MaterialTheme.shapes.small,
+                label = {
+                  Text(
+                    text = "${stringResource(R.string.bookshelf_filter_all)} (${state.allBooksCount})",
+                    style = MaterialTheme.typography.labelMedium,
+                  )
+                },
+                colors =
+                  FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                  ),
+                border =
+                  FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary,
+                  ),
+              )
+            }
+            items(ReadingStatus.entries) { status ->
+              val selected = state.selectedStatusFilter == status
+              val count = state.statusCounts[status] ?: 0
+              val label =
+                if (count > 0) "${readingStatusLabel(status)} ($count)" else readingStatusLabel(status)
+              FilterChip(
+                selected = selected,
+                onClick = { onStatusFilterSelected(if (selected) null else status) },
+                modifier = Modifier.heightIn(min = 36.dp),
+                shape = MaterialTheme.shapes.small,
+                label = {
+                  Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                  )
+                },
+                colors =
+                  FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                  ),
+                border =
+                  FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    selectedBorderColor = MaterialTheme.colorScheme.primary,
+                  ),
+              )
+            }
+          }
+        }
       }
     }
 
-    if (state.searchQuery.isBlank() && state.recentBook != null) {
+    if (state.searchQuery.isBlank() && state.selectedStatusFilter == null && state.recentBook != null) {
       item(span = { GridItemSpan(maxLineSpan) }) {
         ContinueReadingHeroCard(
           book = state.recentBook,
@@ -293,6 +440,31 @@ private fun BookshelfContent(
           modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp),
         )
       }
+    } else if (state.books.isEmpty() && state.selectedStatusFilter != null) {
+      item(span = { GridItemSpan(maxLineSpan) }) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Text(
+            text =
+              stringResource(
+                R.string.bookshelf_empty_filter,
+                readingStatusLabel(state.selectedStatusFilter),
+              ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+          )
+          OutlinedButton(onClick = { onStatusFilterSelected(null) }) {
+            Text(
+              text = stringResource(R.string.bookshelf_filter_reset),
+              style = MaterialTheme.typography.labelLarge,
+            )
+          }
+        }
+      }
     } else {
       items(items = state.books, key = { it.id }) { book ->
         val isMissing = book.id in state.missingBookIds
@@ -302,6 +474,7 @@ private fun BookshelfContent(
           onOpenClick = { onOpenBookClick(book.id) },
           onRelinkClick = { onRelinkBookClick(book.id) },
           onDeleteClick = { onRequestDelete(book) },
+          onStatusSelected = { nextStatus -> onUpdateReadingStatus(book.id, nextStatus) },
         )
       }
     }
@@ -396,7 +569,9 @@ private fun BookShelfCard(
   onOpenClick: () -> Unit,
   onRelinkClick: () -> Unit,
   onDeleteClick: () -> Unit,
+  onStatusSelected: (ReadingStatus) -> Unit,
 ) {
+  var showStatusMenu by remember { mutableStateOf(false) }
   Surface(
     modifier =
       Modifier.fillMaxWidth()
@@ -495,21 +670,100 @@ private fun BookShelfCard(
             )
           }
         } else {
-          Text(
-            text =
-              stringResource(
-                R.string.bookshelf_page_progress,
-                book.safeLastPageIndex + 1,
-                book.pageCount.coerceAtLeast(1),
-              ),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text =
+                stringResource(
+                  R.string.bookshelf_page_progress,
+                  book.safeLastPageIndex + 1,
+                  book.pageCount.coerceAtLeast(1),
+                ),
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Box {
+              val (bgColor, fgColor) =
+                when (book.readingStatus) {
+                  ReadingStatus.TO_READ ->
+                    MaterialTheme.colorScheme.secondaryContainer to
+                      MaterialTheme.colorScheme.onSecondaryContainer
+                  ReadingStatus.READING ->
+                    MaterialTheme.colorScheme.primaryContainer to
+                      MaterialTheme.colorScheme.onPrimaryContainer
+                  ReadingStatus.FINISHED ->
+                    MaterialTheme.colorScheme.tertiaryContainer to
+                      MaterialTheme.colorScheme.onTertiaryContainer
+                }
+              Surface(
+                modifier =
+                  Modifier.clip(MaterialTheme.shapes.extraSmall)
+                    .clickable { showStatusMenu = true },
+                shape = MaterialTheme.shapes.extraSmall,
+                color = bgColor,
+              ) {
+                Text(
+                  text = readingStatusLabel(book.readingStatus),
+                  style = MaterialTheme.typography.labelSmall,
+                  color = fgColor,
+                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                )
+              }
+
+              DropdownMenu(
+                expanded = showStatusMenu,
+                onDismissRequest = { showStatusMenu = false },
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+              ) {
+                ReadingStatus.entries.forEach { option ->
+                  DropdownMenuItem(
+                    text = {
+                      Text(
+                        text = readingStatusLabel(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        color =
+                          if (option == book.readingStatus) {
+                            MaterialTheme.colorScheme.primary
+                          } else {
+                            MaterialTheme.colorScheme.onSurface
+                          },
+                      )
+                    },
+                    onClick = {
+                      showStatusMenu = false
+                      onStatusSelected(option)
+                    },
+                  )
+                }
+              }
+            }
+          }
         }
       }
     }
   }
 }
+
+@Composable
+private fun readingStatusLabel(status: ReadingStatus): String =
+  when (status) {
+    ReadingStatus.TO_READ -> stringResource(R.string.bookshelf_status_to_read)
+    ReadingStatus.READING -> stringResource(R.string.bookshelf_status_reading)
+    ReadingStatus.FINISHED -> stringResource(R.string.bookshelf_status_finished)
+  }
+
+@Composable
+private fun sortOrderLabel(order: BookshelfSortOrder): String =
+  when (order) {
+    BookshelfSortOrder.LAST_READ -> stringResource(R.string.bookshelf_sort_last_read)
+    BookshelfSortOrder.RECENTLY_ADDED -> stringResource(R.string.bookshelf_sort_recently_added)
+    BookshelfSortOrder.TITLE_ASC -> stringResource(R.string.bookshelf_sort_title)
+    BookshelfSortOrder.PROGRESS_DESC -> stringResource(R.string.bookshelf_sort_progress)
+  }
 
 @Composable
 private fun BookCoverThumb(

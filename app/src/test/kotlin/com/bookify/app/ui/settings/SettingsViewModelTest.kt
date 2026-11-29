@@ -5,6 +5,8 @@ import com.bookify.app.data.settings.AppThemeMode
 import com.bookify.app.data.settings.PageLayoutPreference
 import com.bookify.app.data.settings.PaperFilterMode
 import com.bookify.app.data.settings.SettingsRepository
+import com.bookify.app.domain.reader.PaperTextureStyle
+import com.bookify.app.domain.reader.ReaderDisplayMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +24,10 @@ class SettingsViewModelTest {
     assertEquals(PaperFilterMode.WARM_PARCHMENT, initial.defaultPaperFilter)
     assertEquals(PageLayoutPreference.AUTO, initial.defaultPageLayout)
     assertEquals(true, initial.flipSoundEnabled)
+    assertEquals(null, initial.readerBrightness)
+    assertEquals(0f, initial.readerWarmth, 0.001f)
+    assertEquals(PaperTextureStyle.FINE_GRAIN, initial.paperTexture)
+    assertEquals(ReaderDisplayMath.DEFAULT_TEXTURE_INTENSITY, initial.paperTextureIntensity, 0.001f)
   }
 
   @Test
@@ -32,12 +38,14 @@ class SettingsViewModelTest {
     vm.onDefaultPaperFilterSelected(PaperFilterMode.NIGHT)
     vm.onDefaultPageLayoutSelected(PageLayoutPreference.DOUBLE)
     vm.onFlipSoundToggled(false)
+    vm.onPaperTextureSelected(PaperTextureStyle.COTTON_LAID)
 
     val updated = vm.settings.value
     assertEquals(AppThemeMode.LIGHT, updated.themeMode)
     assertEquals(PaperFilterMode.NIGHT, updated.defaultPaperFilter)
     assertEquals(PageLayoutPreference.DOUBLE, updated.defaultPageLayout)
     assertEquals(false, updated.flipSoundEnabled)
+    assertEquals(PaperTextureStyle.COTTON_LAID, updated.paperTexture)
   }
 }
 
@@ -59,5 +67,21 @@ private class FakeSettingsRepository : SettingsRepository {
 
   override fun setFlipSoundEnabled(enabled: Boolean) {
     state.update { it.copy(flipSoundEnabled = enabled) }
+  }
+
+  override fun setReaderBrightness(brightness: Float?) {
+    state.update { it.copy(readerBrightness = brightness) }
+  }
+
+  override fun setReaderWarmth(warmth: Float) {
+    state.update { it.copy(readerWarmth = warmth) }
+  }
+
+  override fun setPaperTexture(texture: PaperTextureStyle) {
+    state.update { it.copy(paperTexture = texture) }
+  }
+
+  override fun setPaperTextureIntensity(intensity: Float) {
+    state.update { it.copy(paperTextureIntensity = intensity) }
   }
 }

@@ -1,5 +1,9 @@
 package com.bookify.app.ui.reader
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +27,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +36,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -51,6 +58,8 @@ import com.bookify.app.domain.annotation.StickyNoteColor
 import com.bookify.app.domain.annotation.StickyNoteSize
 import com.bookify.app.domain.reader.BookSpread
 import com.bookify.app.domain.reader.PageDimensions
+import com.bookify.app.domain.reader.PaperTextureStyle
+import com.bookify.app.domain.reader.ReaderDisplayMath
 import com.bookify.app.domain.reader.SpreadLayoutCalculator
 import com.bookify.app.ui.common.toUserMessage
 import com.bookify.app.ui.reader.annotation.StickyNoteDialogSheet
@@ -68,7 +77,6 @@ fun ReaderScreen(
   onToggleHud: () -> Unit,
   onToggleAnnotations: () -> Unit,
   onToggleFlipSound: () -> Unit,
-  onCyclePaperFilter: () -> Unit,
   onTogglePageLayout: (viewportIsWide: Boolean) -> Unit,
   onSelectTool: (ReaderTool) -> Unit,
   onSelectHighlightColor: (HighlighterColor) -> Unit,
@@ -89,13 +97,47 @@ fun ReaderScreen(
   onConsumeFeedback: () -> Unit,
   modifier: Modifier = Modifier,
   onSelectStickyColor: (StickyNoteColor) -> Unit = {},
+  onSelectPaperFilter: (PaperFilterMode) -> Unit = {},
+  onBrightnessChange: (Float?) -> Unit = {},
+  onWarmthChange: (Float) -> Unit = {},
+  onSelectPaperTexture: (PaperTextureStyle) -> Unit = {},
+  onTextureIntensityChange: (Float) -> Unit = {},
+  onResetDisplaySettings: () -> Unit = {},
 ) {
+  val context = LocalContext.current
+  val hostActivity = remember(context) { context.findActivity() }
   val snackbarHostState = remember { SnackbarHostState() }
   val scope = rememberCoroutineScope()
   var showThumbnails by remember { mutableStateOf(false) }
+  var showDisplaySheet by remember { mutableStateOf(false) }
   var stickyEditorTarget by remember { mutableStateOf<StickyNoteEditorTarget?>(null) }
   val zoomState = remember { BookZoomState() }
   val flagDragController = remember { StickyFlagDragController() }
+
+  val brightnessOutput =
+    remember(state.readerBrightness) {
+      ReaderDisplayMath.resolveBrightness(state.readerBrightness)
+    }
+
+  LaunchedEffect(hostActivity, brightnessOutput.windowBrightness) {
+    val window = hostActivity?.window ?: return@LaunchedEffect
+    val lp = window.attributes
+    if (lp.screenBrightness != brightnessOutput.windowBrightness) {
+      lp.screenBrightness = brightnessOutput.windowBrightness
+      window.attributes = lp
+    }
+  }
+
+  DisposableEffect(hostActivity) {
+    onDispose {
+      val window = hostActivity?.window ?: return@onDispose
+      val lp = window.attributes
+      if (lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = lp
+      }
+    }
+  }
 
   val deletedMsg = stringResource(R.string.reader_highlight_deleted)
   val undoLabel = stringResource(R.string.action_undo)
@@ -206,6 +248,14 @@ fun ReaderScreen(
             isDarkTheme = isDarkTheme,
           )
 
+          if (brightnessOutput.extraDimAlpha > 0.005f) {
+            Box(
+              modifier =
+                Modifier.fillMaxSize()
+                  .background(Color(0xFF0A0907).copy(alpha = brightnessOutput.extraDimAlpha)),
+            )
+          }
+
           ReaderHudOverlay(
             state = state,
             isDarkTheme = isDarkTheme,
@@ -217,7 +267,7 @@ fun ReaderScreen(
             onBackClick = onBackClick,
             onToggleAnnotations = onToggleAnnotations,
             onToggleFlipSound = onToggleFlipSound,
-            onCyclePaperFilter = onCyclePaperFilter,
+            onOpenDisplaySettings = { showDisplaySheet = true },
             onTogglePageLayout = { onTogglePageLayout(viewportIsWide) },
             onSelectTool = onSelectTool,
             onSelectHighlightColor = onSelectHighlightColor,
@@ -291,8 +341,31 @@ fun ReaderScreen(
       onSaveEdit = onUpdateStickyNote,
       onDelete = onDeleteStickyNote,
     )
+
+    ReaderDisplaySheet(
+      visible = showDisplaySheet,
+      paperFilter = state.paperFilter,
+      readerBrightness = state.readerBrightness,
+      readerWarmth = state.readerWarmth,
+      paperTexture = state.paperTexture,
+      paperTextureIntensity = state.paperTextureIntensity,
+      onSelectPaperFilter = onSelectPaperFilter,
+      onBrightnessChange = onBrightnessChange,
+      onWarmthChange = onWarmthChange,
+      onSelectPaperTexture = onSelectPaperTexture,
+      onTextureIntensityChange = onTextureIntensityChange,
+      onReset = onResetDisplaySettings,
+      onDismiss = { showDisplaySheet = false },
+    )
   }
 }
+
+private tailrec fun Context.findActivity(): Activity? =
+  when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+  }
 
 @Composable
 private fun ReaderErrorView(
@@ -412,7 +485,6 @@ private fun ReaderScreenWarmParchmentPreview() {
         onToggleHud = {},
         onToggleAnnotations = {},
         onToggleFlipSound = {},
-        onCyclePaperFilter = {},
         onTogglePageLayout = {},
         onSelectTool = {},
         onSelectHighlightColor = {},

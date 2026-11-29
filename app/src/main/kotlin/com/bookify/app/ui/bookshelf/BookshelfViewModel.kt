@@ -29,6 +29,8 @@ class BookshelfViewModel(
   private val searchQuery = MutableStateFlow("")
   private val missingBookIds = MutableStateFlow<Set<Long>>(emptySet())
   private val isImporting = MutableStateFlow(false)
+  private val selectedStatusFilter = MutableStateFlow<ReadingStatus?>(null)
+  private val sortOrder = MutableStateFlow(BookshelfSortOrder.LAST_READ)
 
   private val _pendingMessage = MutableStateFlow<BookshelfMessage?>(null)
   val pendingMessage: StateFlow<BookshelfMessage?> = _pendingMessage.asStateFlow()
@@ -38,34 +40,63 @@ class BookshelfViewModel(
 
   private var availabilityJob: Job? = null
 
+  private val shelfFiltersFlow =
+    combine(searchQuery, selectedStatusFilter, sortOrder) { query, status, sort ->
+      Triple(query, status, sort)
+    }
+
   val uiState: StateFlow<BookshelfUiState> =
     combine(
       bookRepository.observeBooks(),
-      searchQuery,
+      shelfFiltersFlow,
       missingBookIds,
       isImporting,
-    ) { allBooks, query, missingIds, importing ->
+    ) { allBooks, (query, statusFilter, activeSort), missingIds, importing ->
       if (allBooks.isEmpty() && !importing) {
         BookshelfUiState.Empty
       } else {
+        val statusCounts =
+          ReadingStatus.entries.associateWith { status ->
+            allBooks.count { it.readingStatus == status }
+          }
         val trimmed = query.trim()
         val filtered =
-          if (trimmed.isEmpty()) {
-            allBooks
-          } else {
-            allBooks.filter { it.title.contains(trimmed, ignoreCase = true) }
+          allBooks.filter { book ->
+            val matchesStatus = statusFilter == null || book.readingStatus == statusFilter
+            val matchesQuery = trimmed.isEmpty() || book.title.contains(trimmed, ignoreCase = true)
+            matchesStatus && matchesQuery
           }
+        val sorted =
+          when (activeSort) {
+            BookshelfSortOrder.LAST_READ ->
+              filtered.sortedWith(
+                compareByDescending<BookRecord> { it.lastOpenedAtMs }.thenByDescending { it.addedAtMs },
+              )
+            BookshelfSortOrder.RECENTLY_ADDED ->
+              filtered.sortedByDescending { it.addedAtMs }
+            BookshelfSortOrder.TITLE_ASC ->
+              filtered.sortedBy { it.title.lowercase() }
+            BookshelfSortOrder.PROGRESS_DESC ->
+              filtered.sortedWith(
+                compareByDescending<BookRecord> { it.progressFraction }.thenByDescending { it.lastOpenedAtMs },
+              )
+          }
+        val availableBooks = allBooks.filter { it.id !in missingIds }
         val recent =
-          allBooks
-            .filter { it.id !in missingIds }
+          availableBooks
+            .filter { it.readingStatus == ReadingStatus.READING }
             .maxByOrNull { it.lastOpenedAtMs }
+            ?: availableBooks.maxByOrNull { it.lastOpenedAtMs }
         BookshelfUiState.Content(
           recentBook = recent,
-          books = filtered,
+          books = sorted,
           allBooksCount = allBooks.size,
           searchQuery = query,
           missingBookIds = missingIds,
           isImporting = importing,
+          selectedStatusFilter = statusFilter,
+          sortOrder = activeSort,
+          statusCounts = statusCounts,
         )
       }
     }
@@ -84,6 +115,27 @@ class BookshelfViewModel(
 
   fun onSearchQueryChanged(query: String) {
     searchQuery.value = query
+  }
+
+  fun onStatusFilterSelected(status: ReadingStatus?) {
+    selectedStatusFilter.value = status
+  }
+
+  fun onSortOrderSelected(order: BookshelfSortOrder) {
+    sortOrder.value = order
+  }
+
+  fun onUpdateReadingStatus(bookId: Long, status: ReadingStatus) {
+    viewModelScope.launch {
+      try {
+        bookRepository.updateReadingStatus(bookId, status)
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        _pendingMessage.value =
+          BookshelfMessage.GenericError(e.message ?: "Gagal memperbarui status buku")
+      }
+    }
   }
 
   fun refreshAvailability() {
@@ -136,7 +188,7 @@ class BookshelfViewModel(
                   uriString = inspected.pdf.uriString,
                   pageCount = inspected.pdf.pageCount,
                   lastPageIndex = 0,
-                  readingStatus = ReadingStatus.READING,
+                  readingStatus = ReadingStatus.TO_READ,
                   coverPath = inspected.pdf.coverPath,
                   fileSizeBytes = inspected.pdf.fileSizeBytes,
                   addedAtMs = now,

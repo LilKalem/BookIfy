@@ -13,6 +13,8 @@ interface BookRepository {
 
   suspend fun updateLastPage(bookId: Long, pageIndex: Int, openedAtMs: Long)
 
+  suspend fun updateReadingStatus(bookId: Long, status: ReadingStatus)
+
   suspend fun relinkBookUri(
     bookId: Long,
     newUriString: String,

@@ -81,7 +81,7 @@ fun ReaderHudOverlay(
   onBackClick: () -> Unit,
   onToggleAnnotations: () -> Unit,
   onToggleFlipSound: () -> Unit,
-  onCyclePaperFilter: () -> Unit,
+  onOpenDisplaySettings: () -> Unit,
   onTogglePageLayout: () -> Unit,
   onSelectTool: (ReaderTool) -> Unit,
   onSelectHighlightColor: (HighlighterColor) -> Unit,
@@ -151,7 +151,7 @@ fun ReaderHudOverlay(
               PaperFilterMode.ORIGINAL -> stringResource(R.string.settings_paper_original)
             }
           Surface(
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onCyclePaperFilter),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onOpenDisplaySettings),
             shape = RoundedCornerShape(6.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -163,7 +163,7 @@ fun ReaderHudOverlay(
             ) {
               Icon(
                 painter = painterResource(R.drawable.ic_palette),
-                contentDescription = null,
+                contentDescription = stringResource(R.string.reader_display_open_cd),
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(14.dp),
               )

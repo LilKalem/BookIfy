@@ -178,6 +178,9 @@ fun FlipBookCanvas(
   }
 
   val canvasRenderer = remember(density) { BookPageCanvasRenderer(density) }
+  DisposableEffect(canvasRenderer) {
+    onDispose { canvasRenderer.release() }
+  }
   val curlSession = remember { ActiveCurlSession() }
   var curlAnimJob by remember { mutableStateOf<Job?>(null) }
   var containerRootOffset by remember { mutableStateOf(Offset.Zero) }
@@ -1005,6 +1008,7 @@ fun FlipBookCanvas(
                 stackWidthPx = stageMetrics.leftStackPx,
                 isLeftEdge = true,
                 paperFilterMode = state.paperFilter,
+                warmth = state.readerWarmth,
               )
               canvasRenderer.drawBookEdgeStack(
                 canvas = nc,
@@ -1014,6 +1018,7 @@ fun FlipBookCanvas(
                 stackWidthPx = stageMetrics.rightStackPx,
                 isLeftEdge = false,
                 paperFilterMode = state.paperFilter,
+                warmth = state.readerWarmth,
               )
 
               if (curlSession.isActive && !reduceMotion && targetSpread != null) {
@@ -1052,6 +1057,9 @@ fun FlipBookCanvas(
                   hasUnderPage = true,
                   showAnnotations = state.showAnnotations,
                   isDoubleSpread = false,
+                  warmth = state.readerWarmth,
+                  paperTexture = state.paperTexture,
+                  paperTextureIntensity = state.paperTextureIntensity,
                 )
                 nc.restore()
               } else {
@@ -1068,6 +1076,9 @@ fun FlipBookCanvas(
                   drawAnnotationsImprint = drawHighlightsOnCanvas,
                   hasLeftSpine = false,
                   hasRightSpine = false,
+                  warmth = state.readerWarmth,
+                  paperTexture = state.paperTexture,
+                  paperTextureIntensity = state.paperTextureIntensity,
                 )
               }
             } else {
@@ -1132,6 +1143,7 @@ fun FlipBookCanvas(
                   stackWidthPx = stageMetrics.leftStackPx,
                   isLeftEdge = true,
                   paperFilterMode = state.paperFilter,
+                  warmth = state.readerWarmth,
                 )
               }
               if (!isSingleBackCoverInDouble || isActiveCurl) {
@@ -1143,6 +1155,7 @@ fun FlipBookCanvas(
                   stackWidthPx = stageMetrics.rightStackPx,
                   isLeftEdge = false,
                   paperFilterMode = state.paperFilter,
+                  warmth = state.readerWarmth,
                 )
               }
 
@@ -1172,6 +1185,9 @@ fun FlipBookCanvas(
                       drawAnnotationsImprint = state.showAnnotations,
                       hasLeftSpine = false,
                       hasRightSpine = true,
+                      warmth = state.readerWarmth,
+                      paperTexture = state.paperTexture,
+                      paperTextureIntensity = state.paperTextureIntensity,
                     )
                     if (state.showAnnotations && leftStickyNotes.isNotEmpty()) {
                       canvasRenderer.drawPageStickyFlags(
@@ -1207,6 +1223,9 @@ fun FlipBookCanvas(
                     hasUnderPage = targetRightIdx != null,
                     showAnnotations = state.showAnnotations,
                     isDoubleSpread = true,
+                    warmth = state.readerWarmth,
+                    paperTexture = state.paperTexture,
+                    paperTextureIntensity = state.paperTextureIntensity,
                   )
                 } else {
                   if (curRightIdx != null) {
@@ -1224,6 +1243,9 @@ fun FlipBookCanvas(
                       drawAnnotationsImprint = state.showAnnotations,
                       hasLeftSpine = true,
                       hasRightSpine = false,
+                      warmth = state.readerWarmth,
+                      paperTexture = state.paperTexture,
+                      paperTextureIntensity = state.paperTextureIntensity,
                     )
                     if (state.showAnnotations && rightStickyNotes.isNotEmpty()) {
                       canvasRenderer.drawPageStickyFlags(
@@ -1259,6 +1281,9 @@ fun FlipBookCanvas(
                     hasUnderPage = targetLeftIdx != null,
                     showAnnotations = state.showAnnotations,
                     isDoubleSpread = true,
+                    warmth = state.readerWarmth,
+                    paperTexture = state.paperTexture,
+                    paperTextureIntensity = state.paperTextureIntensity,
                   )
                 }
               } else {
@@ -1276,6 +1301,9 @@ fun FlipBookCanvas(
                     drawAnnotationsImprint = drawHighlightsOnCanvas,
                     hasLeftSpine = false,
                     hasRightSpine = curRightIdx != null,
+                    warmth = state.readerWarmth,
+                    paperTexture = state.paperTexture,
+                    paperTextureIntensity = state.paperTextureIntensity,
                   )
                 }
                 if (curRightIdx != null) {
@@ -1292,6 +1320,9 @@ fun FlipBookCanvas(
                     drawAnnotationsImprint = drawHighlightsOnCanvas,
                     hasLeftSpine = curLeftIdx != null,
                     hasRightSpine = false,
+                    warmth = state.readerWarmth,
+                    paperTexture = state.paperTexture,
+                    paperTextureIntensity = state.paperTextureIntensity,
                   )
                 }
               }

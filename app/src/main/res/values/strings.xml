@@ -33,6 +33,18 @@
     <string name="bookshelf_delete_success">Buku dihapus dari rak.</string>
     <string name="bookshelf_importing">Memeriksa file PDF...</string>
     <string name="bookshelf_delete_cd">Hapus buku %1$s</string>
+    <string name="bookshelf_status_to_read">Akan Dibaca</string>
+    <string name="bookshelf_status_reading">Sedang Dibaca</string>
+    <string name="bookshelf_status_finished">Sudah Dibaca</string>
+    <string name="bookshelf_filter_all">Semua</string>
+    <string name="bookshelf_empty_filter">Belum ada buku dengan status %1$s.</string>
+    <string name="bookshelf_filter_reset">Tampilkan Semua</string>
+    <string name="bookshelf_sort_cd">Urutkan rak buku</string>
+    <string name="bookshelf_sort_last_read">Terakhir Dibaca</string>
+    <string name="bookshelf_sort_recently_added">Baru Ditambahkan</string>
+    <string name="bookshelf_sort_title">Judul A–Z</string>
+    <string name="bookshelf_sort_progress">Progres Baca</string>
+    <string name="bookshelf_status_change_cd">Ubah status baca</string>
 
     <!-- Error PDF -->
     <string name="error_pdf_invalid">File ini bukan dokumen PDF yang valid atau rusak.</string>
@@ -60,6 +72,21 @@
     <string name="settings_layout_double">2 Halaman (Buku)</string>
     <string name="settings_flip_sound_label">Suara Balik Kertas</string>
     <string name="settings_flip_sound_desc">Putar gesekan kertas lembut secara offline saat membalik halaman.</string>
+    <string name="settings_texture_label">Tekstur Kertas Default</string>
+    <string name="paper_texture_none">Polos</string>
+    <string name="paper_texture_fine_grain">Serat Halus</string>
+    <string name="paper_texture_cotton_laid">Kertas Kapas</string>
+    <string name="paper_texture_vintage_linen">Linen Antik</string>
+    <string name="reader_display_title">Tampilan Baca</string>
+    <string name="reader_display_reset">Reset</string>
+    <string name="reader_display_brightness">Kecerahan Layar</string>
+    <string name="reader_display_brightness_system">Ikuti Sistem</string>
+    <string name="reader_display_brightness_auto">Otomatis</string>
+    <string name="reader_display_brightness_extra_dim">Redup Ekstra (%1$d%%)</string>
+    <string name="reader_display_warmth">Kehangatan (Sepia)</string>
+    <string name="reader_display_texture">Tekstur Kertas</string>
+    <string name="reader_display_texture_intensity">Intensitas Tekstur</string>
+    <string name="reader_display_open_cd">Buka pengaturan tampilan baca</string>
     <string name="settings_section_about">Tentang BookIfy</string>
     <string name="settings_version_label">Versi 1.0 (Offline Penuh)</string>
     <string name="settings_privacy_note">Semua buku, stabilo, dan catatan tempel disimpan lokal di perangkatmu tanpa pelacakan atau koneksi internet.</string>

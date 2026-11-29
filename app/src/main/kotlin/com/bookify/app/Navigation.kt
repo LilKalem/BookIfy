@@ -253,6 +253,9 @@ fun MainNavigation(container: AppContainer) {
                   },
                   onDeleteBookConfirmed = bookshelfViewModel::onDeleteBookConfirmed,
                   onRetryClick = bookshelfViewModel::refreshAvailability,
+                  onStatusFilterSelected = bookshelfViewModel::onStatusFilterSelected,
+                  onSortOrderSelected = bookshelfViewModel::onSortOrderSelected,
+                  onUpdateReadingStatus = bookshelfViewModel::onUpdateReadingStatus,
                 )
               }
 
@@ -267,6 +270,7 @@ fun MainNavigation(container: AppContainer) {
                   onPaperFilterSelected = settingsVm::onDefaultPaperFilterSelected,
                   onPageLayoutSelected = settingsVm::onDefaultPageLayoutSelected,
                   onFlipSoundToggled = settingsVm::onFlipSoundToggled,
+                  onPaperTextureSelected = settingsVm::onPaperTextureSelected,
                 )
               }
 
@@ -291,7 +295,6 @@ fun MainNavigation(container: AppContainer) {
                   onToggleHud = readerVm::toggleHud,
                   onToggleAnnotations = readerVm::toggleAnnotationsVisibility,
                   onToggleFlipSound = readerVm::toggleFlipSound,
-                  onCyclePaperFilter = readerVm::cyclePaperFilter,
                   onTogglePageLayout = readerVm::togglePageLayout,
                   onSelectTool = readerVm::selectTool,
                   onSelectHighlightColor = readerVm::selectHighlightColor,
@@ -311,6 +314,12 @@ fun MainNavigation(container: AppContainer) {
                   onMoveStickyNote = readerVm::moveStickyNote,
                   onDeleteStickyNote = readerVm::deleteStickyNote,
                   onConsumeFeedback = readerVm::consumeFeedback,
+                  onSelectPaperFilter = readerVm::setPaperFilter,
+                  onBrightnessChange = readerVm::setReaderBrightness,
+                  onWarmthChange = readerVm::setReaderWarmth,
+                  onSelectPaperTexture = readerVm::setPaperTexture,
+                  onTextureIntensityChange = readerVm::setPaperTextureIntensity,
+                  onResetDisplaySettings = readerVm::resetDisplaySettings,
                 )
               }
             },

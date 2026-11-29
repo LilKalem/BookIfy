@@ -26,13 +26,16 @@ import com.bookify.app.domain.reader.CurlSide
 import com.bookify.app.domain.reader.FlagEdge
 import com.bookify.app.domain.reader.PageCurlPhysics
 import com.bookify.app.domain.reader.PaperColorFilter
+import com.bookify.app.domain.reader.PaperTextureStyle
 import com.bookify.app.domain.reader.StickyFlagBounds
 import com.bookify.app.domain.reader.StickyFlagGeometry
 import com.bookify.app.domain.reader.Vec2
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Reusable pure Android Canvas renderer implementing AnyFlip's visual book mechanics:
@@ -50,6 +53,9 @@ internal class BookPageCanvasRenderer(private val density: Float) {
   private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val shaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
   private val edgeLinePaint = Paint().apply { style = Paint.Style.FILL }
+  private val texturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+  private val textureMatrix = Matrix()
+  private val textureFactory = PaperTextureShaderFactory()
   private val guidePaint =
     Paint(Paint.ANTI_ALIAS_FLAG).apply {
       style = Paint.Style.STROKE
@@ -74,30 +80,43 @@ internal class BookPageCanvasRenderer(private val density: Float) {
   private val combinedMatrix = Matrix()
 
   private var cachedFilterMode: PaperFilterMode? = null
+  private var cachedWarmthBucket: Int = -1
   private var cachedNativeColorFilter: ColorMatrixColorFilter? = null
 
-  private fun nativeColorFilter(mode: PaperFilterMode): ColorMatrixColorFilter? {
-    if (cachedFilterMode != mode) {
+  fun release() {
+    textureFactory.release()
+  }
+
+  private fun nativeColorFilter(mode: PaperFilterMode, warmth: Float): ColorMatrixColorFilter? {
+    val bucket = (warmth.coerceIn(0f, 1f) * 100f).roundToInt()
+    if (cachedFilterMode != mode || cachedWarmthBucket != bucket) {
       cachedFilterMode = mode
-      val raw = PaperColorFilter.matrixValues(mode)
+      cachedWarmthBucket = bucket
+      val raw = PaperColorFilter.matrixValues(mode, warmth)
       cachedNativeColorFilter = raw?.let { ColorMatrixColorFilter(ColorMatrix(it)) }
     }
     return cachedNativeColorFilter
   }
 
-  fun paperBaseColorInt(mode: PaperFilterMode): Int =
-    when (mode) {
-      PaperFilterMode.NIGHT -> 0xFF171612.toInt()
-      PaperFilterMode.WARM_PARCHMENT -> 0xFFF4EFE6.toInt()
-      PaperFilterMode.ORIGINAL -> 0xFFFFFFFF.toInt()
-    }
+  fun paperBaseColorInt(mode: PaperFilterMode, warmth: Float = 0f): Int {
+    val base =
+      when (mode) {
+        PaperFilterMode.NIGHT -> 0xFF171612.toInt()
+        PaperFilterMode.WARM_PARCHMENT -> 0xFFF4EFE6.toInt()
+        PaperFilterMode.ORIGINAL -> 0xFFFFFFFF.toInt()
+      }
+    return PaperColorFilter.applyWarmthToRgb(base, mode, warmth)
+  }
 
-  fun paperBackTintInt(mode: PaperFilterMode): Int =
-    when (mode) {
-      PaperFilterMode.NIGHT -> 0xFF211F19.toInt()
-      PaperFilterMode.WARM_PARCHMENT -> 0xFFECE4D6.toInt()
-      PaperFilterMode.ORIGINAL -> 0xFFF5F4F0.toInt()
-    }
+  fun paperBackTintInt(mode: PaperFilterMode, warmth: Float = 0f): Int {
+    val base =
+      when (mode) {
+        PaperFilterMode.NIGHT -> 0xFF211F19.toInt()
+        PaperFilterMode.WARM_PARCHMENT -> 0xFFECE4D6.toInt()
+        PaperFilterMode.ORIGINAL -> 0xFFF5F4F0.toInt()
+      }
+    return PaperColorFilter.applyWarmthToRgb(base, mode, warmth)
+  }
 
   /**
    * Draws outer desk drop-shadow beneath the physical book.
@@ -134,11 +153,12 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     stackWidthPx: Float,
     isLeftEdge: Boolean,
     paperFilterMode: PaperFilterMode,
+    warmth: Float = 0f,
   ) {
     val count = floor(stackWidthPx).toInt()
     if (count <= 0 || height <= 2f) return
 
-    val baseColor = paperBaseColorInt(paperFilterMode)
+    val baseColor = paperBaseColorInt(paperFilterMode, warmth)
     val baseR = NativeColor.red(baseColor) / 255f
     val baseG = NativeColor.green(baseColor) / 255f
     val baseB = NativeColor.blue(baseColor) / 255f
@@ -204,21 +224,39 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     drawStickyFlagsInsidePage: Boolean = false,
     isLeftPageInDouble: Boolean = false,
     isRightPageInDouble: Boolean = false,
+    warmth: Float = 0f,
+    paperTexture: PaperTextureStyle = PaperTextureStyle.NONE,
+    paperTextureIntensity: Float = 0f,
   ) {
     if (width <= 1f || height <= 1f) return
 
     // 1. Paper foundation
-    fillPaint.color = paperBaseColorInt(paperFilterMode)
+    fillPaint.color = paperBaseColorInt(paperFilterMode, warmth)
     canvas.drawRect(left, top, left + width, top + height, fillPaint)
 
-    // 2. Rendered PDF bitmap with active paper color filter
+    // 2. Rendered PDF bitmap with active paper color filter + warmth
     if (bitmap != null && !bitmap.isRecycled) {
-      bitmapPaint.colorFilter = nativeColorFilter(paperFilterMode)
+      bitmapPaint.colorFilter = nativeColorFilter(paperFilterMode, warmth)
       bitmapPaint.alpha = (bitmapAlpha.coerceIn(0f, 1f) * 255f).toInt()
       tmpRect.set(left, top, left + width, top + height)
       canvas.drawBitmap(bitmap, null, tmpRect, bitmapPaint)
       bitmapPaint.alpha = 255
       bitmapPaint.colorFilter = null
+    }
+
+    // 2b. Procedural paper texture shader locked to page coordinates (moves/curls seamlessly)
+    val clampedTexIntensity = paperTextureIntensity.coerceIn(0f, 1f)
+    if (paperTexture != PaperTextureStyle.NONE && clampedTexIntensity > 0.01f && bitmapAlpha > 0.35f) {
+      val shader = textureFactory.shaderFor(paperTexture, paperFilterMode == PaperFilterMode.NIGHT)
+      if (shader != null) {
+        textureMatrix.setTranslate(left, top)
+        shader.setLocalMatrix(textureMatrix)
+        texturePaint.shader = shader
+        texturePaint.alpha = (clampedTexIntensity * bitmapAlpha.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        canvas.drawRect(left, top, left + width, top + height, texturePaint)
+        texturePaint.shader = null
+        texturePaint.alpha = 255
+      }
     }
 
     // 3. Lightweight visual annotation imprints (highlights + optional clipped curl sticky flags)
@@ -242,9 +280,11 @@ internal class BookPageCanvasRenderer(private val density: Float) {
       }
     }
 
-    // 4. Static physical book spine gutter crease
+    // 4. Static physical book spine gutter crease + 3D page-arch convex highlight (F-10)
+    val isNightMode = paperFilterMode == PaperFilterMode.NIGHT
+    val archHighlightArgb = if (isNightMode) NativeColor.argb(14, 240, 230, 210) else NativeColor.argb(38, 255, 252, 244)
     if (hasRightSpine) {
-      val spineW = (width * 0.09f).coerceIn(14f * density, 30f * density)
+      val spineW = (width * 0.14f).coerceIn(22f * density, 48f * density)
       shaderPaint.shader =
         LinearGradient(
           left + width - spineW,
@@ -253,17 +293,18 @@ internal class BookPageCanvasRenderer(private val density: Float) {
           top,
           intArrayOf(
             NativeColor.TRANSPARENT,
+            archHighlightArgb,
             NativeColor.argb(34, 0, 0, 0),
-            NativeColor.argb(88, 0, 0, 0),
+            NativeColor.argb(96, 0, 0, 0),
           ),
-          floatArrayOf(0f, 0.58f, 1f),
+          floatArrayOf(0f, 0.34f, 0.72f, 1f),
           Shader.TileMode.CLAMP,
         )
       canvas.drawRect(left + width - spineW, top, left + width, top + height, shaderPaint)
       shaderPaint.shader = null
     }
     if (hasLeftSpine) {
-      val spineW = (width * 0.09f).coerceIn(14f * density, 30f * density)
+      val spineW = (width * 0.14f).coerceIn(22f * density, 48f * density)
       shaderPaint.shader =
         LinearGradient(
           left,
@@ -271,11 +312,12 @@ internal class BookPageCanvasRenderer(private val density: Float) {
           left + spineW,
           top,
           intArrayOf(
-            NativeColor.argb(92, 0, 0, 0),
-            NativeColor.argb(38, 0, 0, 0),
+            NativeColor.argb(98, 0, 0, 0),
+            NativeColor.argb(36, 0, 0, 0),
+            archHighlightArgb,
             NativeColor.TRANSPARENT,
           ),
-          floatArrayOf(0f, 0.42f, 1f),
+          floatArrayOf(0f, 0.28f, 0.66f, 1f),
           Shader.TileMode.CLAMP,
         )
       canvas.drawRect(left, top, left + spineW, top + height, shaderPaint)
@@ -319,6 +361,9 @@ internal class BookPageCanvasRenderer(private val density: Float) {
     hasUnderPage: Boolean,
     showAnnotations: Boolean,
     isDoubleSpread: Boolean,
+    warmth: Float = 0f,
+    paperTexture: PaperTextureStyle = PaperTextureStyle.NONE,
+    paperTextureIntensity: Float = 0f,
   ) {
     val leafLeft = if (curl.side == CurlSide.RIGHT) 0f else -pageW
     val hasLeftSpineOnFront = curl.side == CurlSide.RIGHT && isDoubleSpread
@@ -366,6 +411,9 @@ internal class BookPageCanvasRenderer(private val density: Float) {
         drawAnnotationsImprint = showAnnotations,
         hasLeftSpine = hasLeftSpineOnFront,
         hasRightSpine = hasRightSpineOnFront,
+        warmth = warmth,
+        paperTexture = paperTexture,
+        paperTextureIntensity = paperTextureIntensity,
       )
 
       // Under-page sticky flags revealed progressively as the turning sheet lifts past the fold line
@@ -438,6 +486,9 @@ internal class BookPageCanvasRenderer(private val density: Float) {
         drawAnnotationsImprint = showAnnotations,
         hasLeftSpine = hasLeftSpineOnFront,
         hasRightSpine = hasRightSpineOnFront,
+        warmth = warmth,
+        paperTexture = paperTexture,
+        paperTextureIntensity = paperTextureIntensity,
       )
       canvas.restore()
 
@@ -494,7 +545,7 @@ internal class BookPageCanvasRenderer(private val density: Float) {
       canvas.clipPath(backClipPath)
 
       // Reverse paper base tone
-      fillPaint.color = paperBackTintInt(paperFilterMode)
+      fillPaint.color = paperBackTintInt(paperFilterMode, warmth)
       canvas.drawPath(backClipPath, fillPaint)
 
       reflectionMatrix.setValues(curl.reflectionMatrix3x3)
@@ -529,6 +580,9 @@ internal class BookPageCanvasRenderer(private val density: Float) {
           drawAnnotationsImprint = showAnnotations,
           hasLeftSpine = curl.side == CurlSide.LEFT && isDoubleSpread,
           hasRightSpine = curl.side == CurlSide.RIGHT && isDoubleSpread,
+          warmth = warmth,
+          paperTexture = paperTexture,
+          paperTextureIntensity = paperTextureIntensity,
         )
         canvas.restore()
       } else {
@@ -549,11 +603,14 @@ internal class BookPageCanvasRenderer(private val density: Float) {
           hasLeftSpine = false,
           hasRightSpine = false,
           bitmapAlpha = 0.18f,
+          warmth = warmth,
+          paperTexture = paperTexture,
+          paperTextureIntensity = paperTextureIntensity * 0.5f,
         )
         canvas.restore()
       }
 
-      // AnyFlip Layers 2-5 (`PageHighlightsFlipShadow`):
+      // AnyFlip Layers 2-5 (`PageHighlightsFlipShadow`) + F-10 Dynamic Angle-Responsive Lighting:
       // Edge crease shadow + bright specular paper ridge + top arch highlight + ambient curl shade
       if (curl.edgeFade > 0.01f) {
         val reach = curl.frontShadowDistance.coerceAtLeast(28f * density)
@@ -562,12 +619,13 @@ internal class BookPageCanvasRenderer(private val density: Float) {
         val ex = sx - curl.foldNormal.x * reach
         val ey = sy - curl.foldNormal.y * reach
         val fade = curl.edgeFade
+        val angleLight = (0.78f + 0.34f * abs(curl.foldNormal.x)) * (0.72f + 0.42f * curl.shadowRate)
 
         val isNight = paperFilterMode == PaperFilterMode.NIGHT
         val specR = if (isNight) 220 else 255
         val specG = if (isNight) 208 else 251
         val specB = if (isNight) 190 else 242
-        val specPeak = if (isNight) 0.18f else 0.38f
+        val specPeak = ((if (isNight) 0.18f else 0.38f) * angleLight).coerceIn(0.10f, 0.50f)
 
         shaderPaint.shader =
           LinearGradient(

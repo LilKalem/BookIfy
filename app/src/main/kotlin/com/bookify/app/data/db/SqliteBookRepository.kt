@@ -58,16 +58,21 @@ class SqliteBookRepository(
   override suspend fun updateLastPage(bookId: Long, pageIndex: Int, openedAtMs: Long) =
     withContext(ioDispatcher) {
       val db = dbHelper.writableDatabase
-      val pageCount =
-        db.rawQuery("SELECT page_count FROM books WHERE id = ? LIMIT 1", arrayOf(bookId.toString())).use {
-          if (it.moveToFirst()) it.getInt(0) else 0
+      val rowInfo =
+        db.rawQuery(
+          "SELECT page_count, reading_status FROM books WHERE id = ? LIMIT 1",
+          arrayOf(bookId.toString()),
+        ).use {
+          if (it.moveToFirst()) it.getInt(0) to it.getString(1) else 0 to null
         }
+      val pageCount = rowInfo.first
+      val existingStatus = ReadingStatus.fromKey(rowInfo.second)
       val clampedPage = if (pageCount > 0) pageIndex.coerceIn(0, pageCount - 1) else 0
       val nextStatus =
-        if (pageCount > 0 && clampedPage >= pageCount - 1) {
-          ReadingStatus.FINISHED
-        } else {
-          ReadingStatus.READING
+        when {
+          pageCount > 1 && clampedPage >= pageCount - 1 -> ReadingStatus.FINISHED
+          clampedPage > 0 -> ReadingStatus.READING
+          else -> existingStatus
         }
       val values =
         ContentValues().apply {
@@ -75,6 +80,14 @@ class SqliteBookRepository(
           put("last_opened_at_ms", openedAtMs)
           put("reading_status", nextStatus.key)
         }
+      db.update("books", values, "id = ?", arrayOf(bookId.toString()))
+      refreshFlowSync()
+    }
+
+  override suspend fun updateReadingStatus(bookId: Long, status: ReadingStatus) =
+    withContext(ioDispatcher) {
+      val db = dbHelper.writableDatabase
+      val values = ContentValues().apply { put("reading_status", status.key) }
       db.update("books", values, "id = ?", arrayOf(bookId.toString()))
       refreshFlowSync()
     }

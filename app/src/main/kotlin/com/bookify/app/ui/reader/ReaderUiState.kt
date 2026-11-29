@@ -12,6 +12,8 @@ import com.bookify.app.domain.annotation.StickyNoteAnnotation
 import com.bookify.app.domain.annotation.StickyNoteColor
 import com.bookify.app.domain.annotation.StickyNoteSize
 import com.bookify.app.domain.reader.PageDimensions
+import com.bookify.app.domain.reader.PaperTextureStyle
+import com.bookify.app.domain.reader.ReaderDisplayMath
 
 enum class ReaderTool {
   READ,
@@ -49,6 +51,10 @@ data class ReaderUiState(
   val pageDimensions: List<PageDimensions> = emptyList(),
   val currentPageIndex: Int = 0,
   val paperFilter: PaperFilterMode = PaperFilterMode.WARM_PARCHMENT,
+  val readerBrightness: Float? = null,
+  val readerWarmth: Float = 0f,
+  val paperTexture: PaperTextureStyle = PaperTextureStyle.FINE_GRAIN,
+  val paperTextureIntensity: Float = ReaderDisplayMath.DEFAULT_TEXTURE_INTENSITY,
   val pageLayoutPreference: PageLayoutPreference = PageLayoutPreference.AUTO,
   val flipSoundEnabled: Boolean = true,
   val isHudVisible: Boolean = true,

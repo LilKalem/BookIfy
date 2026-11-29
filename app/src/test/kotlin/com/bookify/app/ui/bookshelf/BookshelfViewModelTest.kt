@@ -56,6 +56,7 @@ class BookshelfViewModelTest {
     val content = vm.uiState.value as BookshelfUiState.Content
     assertEquals(1, content.books.size)
     assertEquals("Clean Architecture", content.books.first().title)
+    assertEquals(ReadingStatus.TO_READ, content.books.first().readingStatus)
     assertEquals(content.books.first().id, vm.openBookIdEvent.value)
     collector.cancel()
   }
@@ -196,6 +197,54 @@ class BookshelfViewModelTest {
     assertTrue(vm.pendingMessage.value is BookshelfMessage.GenericError)
     collector.cancel()
   }
+
+  @Test
+  fun statusFilterSortAndManualOverride_orderAndFilterBooksCorrectly() = runTest {
+    val repo = FakeBookRepository()
+    val id1 =
+      repo.insertBook(
+        BookRecord(0L, "Zeta Manual", "content://1", 10, 0, ReadingStatus.TO_READ, null, 10L, 100L, 100L),
+      )
+    val id2 =
+      repo.insertBook(
+        BookRecord(0L, "Alpha Reading", "content://2", 10, 4, ReadingStatus.READING, null, 10L, 200L, 300L),
+      )
+    val id3 =
+      repo.insertBook(
+        BookRecord(0L, "Beta Done", "content://3", 10, 9, ReadingStatus.FINISHED, null, 10L, 300L, 200L),
+      )
+    val vm = BookshelfViewModel(repo, FakePdfInspector(accessibleUris = mutableSetOf("content://1", "content://2", "content://3")))
+    val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+
+    val initial = vm.uiState.value as BookshelfUiState.Content
+    assertEquals(listOf(id2, id3, id1), initial.books.map { it.id })
+    assertEquals(1, initial.statusCounts[ReadingStatus.TO_READ])
+    assertEquals(1, initial.statusCounts[ReadingStatus.READING])
+    assertEquals(1, initial.statusCounts[ReadingStatus.FINISHED])
+
+    // Sort by Title A-Z
+    vm.onSortOrderSelected(BookshelfSortOrder.TITLE_ASC)
+    assertEquals(listOf(id2, id3, id1), (vm.uiState.value as BookshelfUiState.Content).books.map { it.id })
+
+    // Sort by Progress Desc (Beta 100% -> Alpha 50% -> Zeta 10%)
+    vm.onSortOrderSelected(BookshelfSortOrder.PROGRESS_DESC)
+    assertEquals(listOf(id3, id2, id1), (vm.uiState.value as BookshelfUiState.Content).books.map { it.id })
+
+    // Sort by Recently Added (300 -> 200 -> 100)
+    vm.onSortOrderSelected(BookshelfSortOrder.RECENTLY_ADDED)
+    assertEquals(listOf(id3, id2, id1), (vm.uiState.value as BookshelfUiState.Content).books.map { it.id })
+
+    // Filter by TO_READ then manually promote id1 -> FINISHED
+    vm.onStatusFilterSelected(ReadingStatus.TO_READ)
+    assertEquals(listOf(id1), (vm.uiState.value as BookshelfUiState.Content).books.map { it.id })
+
+    vm.onUpdateReadingStatus(id1, ReadingStatus.FINISHED)
+    assertTrue((vm.uiState.value as BookshelfUiState.Content).books.isEmpty())
+
+    vm.onStatusFilterSelected(ReadingStatus.FINISHED)
+    assertEquals(setOf(id1, id3), (vm.uiState.value as BookshelfUiState.Content).books.map { it.id }.toSet())
+    collector.cancel()
+  }
 }
 
 private class FakeBookRepository : BookRepository {
@@ -218,8 +267,22 @@ private class FakeBookRepository : BookRepository {
   override suspend fun updateLastPage(bookId: Long, pageIndex: Int, openedAtMs: Long) {
     books.value =
       books.value.map {
-        if (it.id == bookId) it.copy(lastPageIndex = pageIndex, lastOpenedAtMs = openedAtMs) else it
+        if (it.id == bookId) {
+          val nextStatus =
+            when {
+              it.pageCount > 1 && pageIndex >= it.pageCount - 1 -> ReadingStatus.FINISHED
+              pageIndex > 0 -> ReadingStatus.READING
+              else -> it.readingStatus
+            }
+          it.copy(lastPageIndex = pageIndex, lastOpenedAtMs = openedAtMs, readingStatus = nextStatus)
+        } else {
+          it
+        }
       }
+  }
+
+  override suspend fun updateReadingStatus(bookId: Long, status: ReadingStatus) {
+    books.value = books.value.map { if (it.id == bookId) it.copy(readingStatus = status) else it }
   }
 
   override suspend fun relinkBookUri(

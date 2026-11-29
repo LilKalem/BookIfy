@@ -2,6 +2,8 @@ package com.bookify.app.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.bookify.app.domain.reader.PaperTextureStyle
+import com.bookify.app.domain.reader.ReaderDisplayMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +19,14 @@ interface SettingsRepository {
   fun setDefaultPageLayout(layout: PageLayoutPreference)
 
   fun setFlipSoundEnabled(enabled: Boolean)
+
+  fun setReaderBrightness(brightness: Float?)
+
+  fun setReaderWarmth(warmth: Float)
+
+  fun setPaperTexture(texture: PaperTextureStyle)
+
+  fun setPaperTextureIntensity(intensity: Float)
 }
 
 class SharedPreferencesSettingsRepository(context: Context) : SettingsRepository {
@@ -46,16 +56,51 @@ class SharedPreferencesSettingsRepository(context: Context) : SettingsRepository
     _settings.update { it.copy(flipSoundEnabled = enabled) }
   }
 
+  override fun setReaderBrightness(brightness: Float?) {
+    val sanitized = brightness?.coerceIn(0f, 1f)
+    prefs.edit().putFloat(KEY_READER_BRIGHTNESS, sanitized ?: ReaderDisplayMath.BRIGHTNESS_SYSTEM).apply()
+    _settings.update { it.copy(readerBrightness = sanitized) }
+  }
+
+  override fun setReaderWarmth(warmth: Float) {
+    val clamped = ReaderDisplayMath.clampWarmth(warmth)
+    prefs.edit().putFloat(KEY_READER_WARMTH, clamped).apply()
+    _settings.update { it.copy(readerWarmth = clamped) }
+  }
+
+  override fun setPaperTexture(texture: PaperTextureStyle) {
+    prefs.edit().putString(KEY_PAPER_TEXTURE, texture.name).apply()
+    _settings.update { it.copy(paperTexture = texture) }
+  }
+
+  override fun setPaperTextureIntensity(intensity: Float) {
+    val clamped = ReaderDisplayMath.clampTextureIntensity(intensity)
+    prefs.edit().putFloat(KEY_PAPER_TEXTURE_INTENSITY, clamped).apply()
+    _settings.update { it.copy(paperTextureIntensity = clamped) }
+  }
+
   private fun readSnapshot(): AppSettings {
     val theme = parseEnum(prefs.getString(KEY_THEME_MODE, null), AppThemeMode.DARK)
     val filter = parseEnum(prefs.getString(KEY_PAPER_FILTER, null), PaperFilterMode.WARM_PARCHMENT)
     val layout = parseEnum(prefs.getString(KEY_PAGE_LAYOUT, null), PageLayoutPreference.AUTO)
     val flipSound = prefs.getBoolean(KEY_FLIP_SOUND, true)
+    val rawBrightness = prefs.getFloat(KEY_READER_BRIGHTNESS, ReaderDisplayMath.BRIGHTNESS_SYSTEM)
+    val brightness = if (rawBrightness < 0f) null else rawBrightness.coerceIn(0f, 1f)
+    val warmth = ReaderDisplayMath.clampWarmth(prefs.getFloat(KEY_READER_WARMTH, 0f))
+    val texture = parseEnum(prefs.getString(KEY_PAPER_TEXTURE, null), PaperTextureStyle.FINE_GRAIN)
+    val intensity =
+      ReaderDisplayMath.clampTextureIntensity(
+        prefs.getFloat(KEY_PAPER_TEXTURE_INTENSITY, ReaderDisplayMath.DEFAULT_TEXTURE_INTENSITY),
+      )
     return AppSettings(
       themeMode = theme,
       defaultPaperFilter = filter,
       defaultPageLayout = layout,
       flipSoundEnabled = flipSound,
+      readerBrightness = brightness,
+      readerWarmth = warmth,
+      paperTexture = texture,
+      paperTextureIntensity = intensity,
     )
   }
 
@@ -70,5 +115,9 @@ class SharedPreferencesSettingsRepository(context: Context) : SettingsRepository
     private const val KEY_PAPER_FILTER = "paper_filter"
     private const val KEY_PAGE_LAYOUT = "page_layout"
     private const val KEY_FLIP_SOUND = "flip_sound_enabled"
+    private const val KEY_READER_BRIGHTNESS = "reader_brightness"
+    private const val KEY_READER_WARMTH = "reader_warmth"
+    private const val KEY_PAPER_TEXTURE = "paper_texture"
+    private const val KEY_PAPER_TEXTURE_INTENSITY = "paper_texture_intensity"
   }
 }

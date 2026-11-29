@@ -38,6 +38,7 @@ import com.bookify.app.data.settings.AppSettings
 import com.bookify.app.data.settings.AppThemeMode
 import com.bookify.app.data.settings.PageLayoutPreference
 import com.bookify.app.data.settings.PaperFilterMode
+import com.bookify.app.domain.reader.PaperTextureStyle
 import com.bookify.app.ui.reader.PageFlipSoundPlayer
 import com.bookify.app.ui.theme.BookIfyTheme
 
@@ -49,6 +50,7 @@ fun SettingsScreen(
   onPageLayoutSelected: (PageLayoutPreference) -> Unit,
   modifier: Modifier = Modifier,
   onFlipSoundToggled: (Boolean) -> Unit = {},
+  onPaperTextureSelected: (PaperTextureStyle) -> Unit = {},
 ) {
   val context = LocalContext.current
   val previewSoundPlayer = remember(context) { PageFlipSoundPlayer(context) }
@@ -115,6 +117,21 @@ fun SettingsScreen(
             ),
           selected = settings.defaultPageLayout,
           onSelect = onPageLayoutSelected,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        OptionChipGroup(
+          label = stringResource(R.string.settings_texture_label),
+          options =
+            listOf(
+              PaperTextureStyle.NONE to stringResource(R.string.paper_texture_none),
+              PaperTextureStyle.FINE_GRAIN to stringResource(R.string.paper_texture_fine_grain),
+              PaperTextureStyle.COTTON_LAID to stringResource(R.string.paper_texture_cotton_laid),
+              PaperTextureStyle.VINTAGE_LINEN to stringResource(R.string.paper_texture_vintage_linen),
+            ),
+          selected = settings.paperTexture,
+          onSelect = onPaperTextureSelected,
         )
 
         Spacer(modifier = Modifier.height(16.dp))

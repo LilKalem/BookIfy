@@ -6,6 +6,7 @@ import com.bookify.app.data.settings.AppThemeMode
 import com.bookify.app.data.settings.PageLayoutPreference
 import com.bookify.app.data.settings.PaperFilterMode
 import com.bookify.app.data.settings.SettingsRepository
+import com.bookify.app.domain.reader.PaperTextureStyle
 import kotlinx.coroutines.flow.StateFlow
 
 class SettingsViewModel(
@@ -27,5 +28,9 @@ class SettingsViewModel(
 
   fun onFlipSoundToggled(enabled: Boolean) {
     settingsRepository.setFlipSoundEnabled(enabled)
+  }
+
+  fun onPaperTextureSelected(texture: PaperTextureStyle) {
+    settingsRepository.setPaperTexture(texture)
   }
 }

@@ -25,6 +25,8 @@ import com.bookify.app.domain.annotation.StickyNoteColor
 import com.bookify.app.domain.annotation.StickyNoteSize
 import com.bookify.app.domain.reader.BookSpread
 import com.bookify.app.domain.reader.PageDimensions
+import com.bookify.app.domain.reader.PaperTextureStyle
+import com.bookify.app.domain.reader.ReaderDisplayMath
 import com.bookify.app.testutil.MainDispatcherRule
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -229,6 +231,34 @@ class ReaderViewModelTest {
     assertEquals(1, extractor.extractCalls)
   }
 
+  @Test
+  fun displayControls_persistBrightnessWarmthAndCustomTextureAndResetCleanly() = runTest {
+    val bookRepo = FakeReaderBookRepo(BookRecord(1L, "Book", "content://ok", 10, 0, ReadingStatus.TO_READ, null, 100L, 1L, 1L))
+    val settingsRepo = FakeReaderSettingsRepo()
+    val vm = createViewModel(bookRepo = bookRepo, settingsRepo = settingsRepo)
+
+    vm.setReaderBrightness(0.12f)
+    vm.setReaderWarmth(0.75f)
+    vm.setPaperTexture(PaperTextureStyle.VINTAGE_LINEN)
+    vm.setPaperTextureIntensity(0.80f)
+
+    assertEquals(0.12f, vm.uiState.value.readerBrightness ?: -1f, 0.001f)
+    assertEquals(0.75f, vm.uiState.value.readerWarmth, 0.001f)
+    assertEquals(PaperTextureStyle.VINTAGE_LINEN, vm.uiState.value.paperTexture)
+    assertEquals(0.80f, vm.uiState.value.paperTextureIntensity, 0.001f)
+
+    assertEquals(0.12f, settingsRepo.settings.value.readerBrightness ?: -1f, 0.001f)
+    assertEquals(0.75f, settingsRepo.settings.value.readerWarmth, 0.001f)
+    assertEquals(PaperTextureStyle.VINTAGE_LINEN, settingsRepo.settings.value.paperTexture)
+    assertEquals(0.80f, settingsRepo.settings.value.paperTextureIntensity, 0.001f)
+
+    vm.resetDisplaySettings()
+    assertEquals(null, vm.uiState.value.readerBrightness)
+    assertEquals(0f, vm.uiState.value.readerWarmth, 0.001f)
+    assertEquals(PaperTextureStyle.FINE_GRAIN, vm.uiState.value.paperTexture)
+    assertEquals(ReaderDisplayMath.DEFAULT_TEXTURE_INTENSITY, vm.uiState.value.paperTextureIntensity, 0.001f)
+  }
+
   private fun createViewModel(
     bookRepo: FakeReaderBookRepo,
     annotationRepo: FakeAnnotationRepo = FakeAnnotationRepo(),
@@ -267,6 +297,22 @@ private class FakeReaderSettingsRepo : SettingsRepository {
   override fun setFlipSoundEnabled(enabled: Boolean) {
     state.update { it.copy(flipSoundEnabled = enabled) }
   }
+
+  override fun setReaderBrightness(brightness: Float?) {
+    state.update { it.copy(readerBrightness = brightness) }
+  }
+
+  override fun setReaderWarmth(warmth: Float) {
+    state.update { it.copy(readerWarmth = warmth) }
+  }
+
+  override fun setPaperTexture(texture: PaperTextureStyle) {
+    state.update { it.copy(paperTexture = texture) }
+  }
+
+  override fun setPaperTextureIntensity(intensity: Float) {
+    state.update { it.copy(paperTextureIntensity = intensity) }
+  }
 }
 
 private class FakeReaderBookRepo(initial: BookRecord?) : BookRepository {
@@ -285,6 +331,10 @@ private class FakeReaderBookRepo(initial: BookRecord?) : BookRepository {
     list.update { cur ->
       cur.map { if (it.id == bookId) it.copy(lastPageIndex = pageIndex, lastOpenedAtMs = openedAtMs) else it }
     }
+  }
+
+  override suspend fun updateReadingStatus(bookId: Long, status: ReadingStatus) {
+    list.update { cur -> cur.map { if (it.id == bookId) it.copy(readingStatus = status) else it } }
   }
 
   override suspend fun relinkBookUri(

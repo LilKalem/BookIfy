@@ -23,6 +23,8 @@ import com.bookify.app.domain.annotation.StickyNoteAnnotation
 import com.bookify.app.domain.annotation.StickyNoteColor
 import com.bookify.app.domain.annotation.StickyNoteSize
 import com.bookify.app.domain.reader.BookSpread
+import com.bookify.app.domain.reader.PaperTextureStyle
+import com.bookify.app.domain.reader.ReaderDisplayMath
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlinx.coroutines.Job
@@ -44,11 +46,17 @@ class ReaderViewModel(
 
   private val _uiState =
     MutableStateFlow(
-      ReaderUiState(
-        paperFilter = settingsRepository.settings.value.defaultPaperFilter,
-        pageLayoutPreference = settingsRepository.settings.value.defaultPageLayout,
-        flipSoundEnabled = settingsRepository.settings.value.flipSoundEnabled,
-      ),
+      settingsRepository.settings.value.let { initial ->
+        ReaderUiState(
+          paperFilter = initial.defaultPaperFilter,
+          readerBrightness = initial.readerBrightness,
+          readerWarmth = initial.readerWarmth,
+          paperTexture = initial.paperTexture,
+          paperTextureIntensity = initial.paperTextureIntensity,
+          pageLayoutPreference = initial.defaultPageLayout,
+          flipSoundEnabled = initial.flipSoundEnabled,
+        )
+      },
     )
   val uiState: StateFlow<ReaderUiState> = _uiState.asStateFlow()
 
@@ -68,7 +76,15 @@ class ReaderViewModel(
   private fun observeSettings() {
     viewModelScope.launch {
       settingsRepository.settings.collect { settings ->
-        _uiState.update { it.copy(flipSoundEnabled = settings.flipSoundEnabled) }
+        _uiState.update {
+          it.copy(
+            flipSoundEnabled = settings.flipSoundEnabled,
+            readerBrightness = settings.readerBrightness,
+            readerWarmth = settings.readerWarmth,
+            paperTexture = settings.paperTexture,
+            paperTextureIntensity = settings.paperTextureIntensity,
+          )
+        }
       }
     }
   }
@@ -218,6 +234,45 @@ class ReaderViewModel(
 
   fun setPaperFilter(filter: PaperFilterMode) {
     _uiState.update { it.copy(paperFilter = filter) }
+  }
+
+  fun setReaderBrightness(brightness: Float?) {
+    val sanitized = brightness?.coerceIn(0f, 1f)
+    settingsRepository.setReaderBrightness(sanitized)
+    _uiState.update { it.copy(readerBrightness = sanitized) }
+  }
+
+  fun setReaderWarmth(warmth: Float) {
+    val clamped = ReaderDisplayMath.clampWarmth(warmth)
+    settingsRepository.setReaderWarmth(clamped)
+    _uiState.update { it.copy(readerWarmth = clamped) }
+  }
+
+  fun setPaperTexture(texture: PaperTextureStyle) {
+    settingsRepository.setPaperTexture(texture)
+    _uiState.update { it.copy(paperTexture = texture) }
+  }
+
+  fun setPaperTextureIntensity(intensity: Float) {
+    val clamped = ReaderDisplayMath.clampTextureIntensity(intensity)
+    settingsRepository.setPaperTextureIntensity(clamped)
+    _uiState.update { it.copy(paperTextureIntensity = clamped) }
+  }
+
+  fun resetDisplaySettings() {
+    settingsRepository.setReaderBrightness(null)
+    settingsRepository.setReaderWarmth(0f)
+    settingsRepository.setPaperTexture(PaperTextureStyle.FINE_GRAIN)
+    settingsRepository.setPaperTextureIntensity(ReaderDisplayMath.DEFAULT_TEXTURE_INTENSITY)
+    _uiState.update {
+      it.copy(
+        paperFilter = settingsRepository.settings.value.defaultPaperFilter,
+        readerBrightness = null,
+        readerWarmth = 0f,
+        paperTexture = PaperTextureStyle.FINE_GRAIN,
+        paperTextureIntensity = ReaderDisplayMath.DEFAULT_TEXTURE_INTENSITY,
+      )
+    }
   }
 
   fun togglePageLayout(viewportIsWide: Boolean) {
